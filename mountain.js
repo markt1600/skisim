@@ -129,10 +129,30 @@ function sample(a, n, x, z, s) {
 // the projected centre so longitudinal pitch and rollers are preserved.
 export function H(x, z) {
   const ground = bareEarth(x, z);
-  if (route?.style?.type !== "traverse") return ground;
+  const saddle = route?.style?.type === "saddle";
+  if (saddle) {
+    // Limit the cut to the approach and lip. The raw DEM carries the high
+    // west shoulder across the piste and misses the east snow bank.
+    const [x0, z0] = route.p[0];
+    if (Math.abs(x - x0) > 44 || z > z0 + 16 || z < z0 - 155) return ground;
+  } else if (route?.style?.type !== "traverse") return ground;
   const point = route.surface(x, z, true);
   if (!point) return ground;
   const [side, d, width, vx, vz] = point;
+  if (saddle) {
+    const weight = clamp((d + 8) / 16) * clamp((135 - d) / 70);
+    const edge = Math.abs(side) - width;
+    const cut = clamp((3 - edge) / 5) * clamp((14 - Math.abs(side)) / 2);
+    const centre = bareEarth(x + side * vz, z - side * vx);
+    const bank =
+      Math.exp(-(((edge - 3) / 2.6) ** 2)) * clamp((14 - Math.abs(side)) / 3);
+    return (
+      ground +
+      weight *
+        (0.77 * (centre - ground) * cut * cut * (3 - 2 * cut) +
+          bank * (side > 0 ? 1.9 : 0.6))
+    );
+  }
   const blend =
     clamp((width * 1.55 - Math.abs(side)) / (width * 0.85)) *
     clamp(Math.min(d, route.len - d) / 12);

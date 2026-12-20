@@ -100,6 +100,13 @@ function outcrop(group, r, side, from, to, scale, setback) {
   group.add(new T.Mesh(geo, mat));
 }
 export function features(group, r) {
+  // Andy M, whV06wp6D34 at 1:46–2:06. Offset shoulders frame the roll,
+  // then give way to an open pitch. Positions and heights are estimated.
+  if (r.style?.type === "saddle") {
+    outcrop(group, r, -1, 3, 89, 6.6, 2.8);
+    outcrop(group, r, 1, 6, 72, 10.2, 2.6);
+    outcrop(group, r, -1, 96, 145, 3.2, 5);
+  }
   // H7yVrSIiB9Y at 22s, kP0yGCcicfA at 6s and oQbIoz5rSk8 at 206s.
   // Retain only the short paired gates that the footage shows.
   if (r.name === "Pakalolo" || r.name === "Quasar") {
@@ -123,6 +130,7 @@ export function features(group, r) {
       const rise = sample(w + 16) - sample(w);
       const active =
         d < r.len &&
+        (r.style.type !== "saddle" || d > 150) &&
         p.y > 1550 &&
         rise > 9.6 &&
         (!previous || v.dot(previous) > 0.95);

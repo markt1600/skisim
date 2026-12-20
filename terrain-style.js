@@ -82,7 +82,7 @@ group(
 );
 group(
   "bowl",
-  "Lakeside Bowl|Brownlie Basin|Blackcomb Glacier|Showcase Bowl|Diamond Bowl|Sapphire Bowl|Garnet Bowl|Jersey Cream Bowl|Ruby Bowl|Secret Bowl|Whistler Bowl|T-Bar Bowl|Bagel Bowl|Glacier Bowl|West Bowl|Flute Bowl|North Flute Bowl|Rhapsody Bowl|Sun Bowl|Little Whistler|Boomer Bowl|Piccolo Face|The Saddle|Low Roll|Headwall|The Cirque|West Cirque|Shale Slope|Harmony Horseshoes",
+  "Lakeside Bowl|Brownlie Basin|Blackcomb Glacier|Showcase Bowl|Diamond Bowl|Sapphire Bowl|Garnet Bowl|Jersey Cream Bowl|Ruby Bowl|Secret Bowl|Whistler Bowl|T-Bar Bowl|Bagel Bowl|Glacier Bowl|West Bowl|Flute Bowl|North Flute Bowl|Rhapsody Bowl|Sun Bowl|Little Whistler|Boomer Bowl|Piccolo Face|Low Roll|Headwall|The Cirque|West Cirque|Shale Slope|Harmony Horseshoes",
 );
 group(
   "shoulder",
@@ -109,6 +109,23 @@ group(
 export function styleFor(r) {
   const profile = profiles[r.m + "/" + r.name];
   if (r.star) return { type: "access", bank: 0, ...presets.access };
+  // The narrow lip opens onto the glacier. Preserve the local half-widths
+  // instead of imposing the alpine bowl minimum on the entire descent.
+  if (r.name === "The Saddle" && r.m === "Whistler")
+    return {
+      type: "saddle",
+      floor: 5,
+      cap: 22,
+      exposed: true,
+      pace: 0.91,
+      depth: 0.19,
+      rough: 0.22,
+      spacing: 103,
+      local: (d, channel) =>
+        channel === 0
+          ? 0.68 + 0.32 * Math.min(1, Math.max(0, (d - 32) / 135))
+          : 1,
+    };
   if (profile) {
     const [type, width, grade, trees, values] = profile;
     const style = { type, bank: 0, ...presets[type] };

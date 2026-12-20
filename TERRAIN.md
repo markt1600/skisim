@@ -280,7 +280,7 @@ Each row records the model applied to a route. Width bounds and snow depth facto
 | Whistler | Shale Slope | Mapped | bowl | 3 | 0 |
 | Whistler | Surprise | Mapped | face | 2 | 0 |
 | Whistler | T-Bar Bowl | Nearby substitute | bowl | 1 | 0 |
-| Whistler | The Saddle | Mapped | bowl | 4 | 0 |
+| Whistler | The Saddle | Mapped | saddle | 4 | 0 |
 | Whistler | West Bowl | Mapped | bowl | 4 | 0 |
 | Whistler | West Ridge | Mapped | shoulder | 4 | 0 |
 | Whistler | Whistler Bowl | Mapped | bowl | 4 | 0 |

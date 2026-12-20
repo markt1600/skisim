@@ -107,6 +107,18 @@ try {
       return m.yaw;
     });
     if (!(angles[1] < angles[0] * 0.7)) throw Error("Edge grip on ice");
+    const saddle = runs.find((r) => r.name === "The Saddle");
+    if (
+      !(
+        saddle.width(40) <= 7 &&
+        saddle.width(100) > saddle.width(40) &&
+        saddle.width(400) >= 17
+      )
+    )
+      throw Error("The Saddle must open below the lip");
+    for (let d = 1; d < saddle.len; d++)
+      if (Math.abs(saddle.width(d) - saddle.width(d - 1)) > 0.15)
+        throw Error("Discontinuous Saddle width");
     let descents = [];
     for (let name of [
       "Peak to Creek Lower",

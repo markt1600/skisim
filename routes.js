@@ -33,13 +33,20 @@ export function path(r) {
       .setY(0)
       .normalize();
   r.style = styleFor(r);
+  function halfWidth(d) {
+    const f = clamp(d / 10, 0, r.w.length - 1);
+    const i = Math.floor(f);
+    return mix(r.w[i], r.w[i + 1] ?? r.w[i], f - i);
+  }
   r.width = (d) =>
     r.star && d < r.merge
       ? d < r.walk
         ? 4
         : 2.2
       : clamp(
-          r.w[Math.min(r.w.length - 1, Math.floor(d / 10))],
+          r.style.type === "saddle"
+            ? halfWidth(d)
+            : r.w[Math.min(r.w.length - 1, Math.floor(d / 10))],
           r.style.floor ?? (r.style.cap ? Math.min(3.8, r.style.cap) : 6),
           r.style.cap ?? (r.style.exposed ? 27 : r.d > 2 ? 13 : 23),
         );

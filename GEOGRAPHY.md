@@ -25,3 +25,9 @@ The simulator checks uphill relief on each side of mapped routes every eight met
 ## Rebuilding
 
 Run the Python research scripts from the repository root. The profile generator uses NumPy, Pillow and SciPy. For roof fitting, also install Shapely and Triangle. Supply ground and surface arrays in the survey directory, named by patch with dtm.npy or dsm.npy appended. Arrays are north-up, one metre per pixel, in the simulator's local x and z coordinates. Star is centred at (-50, -3260) with 1121 pixels per side, Creek at (-3260, -770) with 1041, Village at (-848, -3490) with 1241, and West at (-3450, -1100) with 2041. The arrays and original videos are excluded from the production site.
+
+## The Saddle
+
+The mapped centreline is unchanged. The original 25 m half-width was constant because the broad snowfield offered no tree boundary. The current 10 m samples estimate the groomed corridor, distinct from the total skiable area. Full width falls from 18 m at the approach to 12 m near the roll at 40 m, then grows to 24 m at 170 m and 36 m at 400 m. The model reduces cross-slope at the entrance and adds offset rock shoulders. The open runout remains accessible.
+
+Visual checks include [Andy M at 1:46](https://www.youtube.com/watch?v=whV06wp6D34&t=106s) through 2:26 and [Leigh McClurg at 0:30](https://www.youtube.com/watch?v=wGVIZjwsNIU&t=30s). Snow depth and grooming vary. The widths, bank and outcrop geometry are estimates without survey control.
