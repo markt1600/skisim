@@ -110,7 +110,13 @@ function seek(a) {
   done = false;
   reset = true;
   lookX = lookY = 0;
-  speed = r.line ? r.line.speed : r.star && d < r.walk ? 1.8 : 5;
+  speed = r.line
+    ? r.line.speed
+    : r.star && d < r.walk
+      ? 1.8
+      : r.style?.type === "play"
+        ? 2.2
+        : 5;
   $("notice").textContent = "";
   refresh();
 }
@@ -358,14 +364,18 @@ $("map").onclick = () => {
 };
 async function footage() {
   dialog("<h2>Run footage</h2><p>Loading the local index…</p>");
-  const data = await (await fetch("/footage.json")).json();
+  const [data, review] = await Promise.all(
+    ["/footage.json", "/review.json"].map(async (src) =>
+      (await fetch(src)).json(),
+    ),
+  );
   if (
     !panel.open ||
     !content.querySelector("h2")?.textContent.includes("footage")
   )
     return;
   dialog(
-    '<h2>Run footage</h2><p>Public YouTube candidates matched by name. A parent run may cover a different section. Links open online and can change.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
+    '<h2>Run footage</h2><p>Open a timestamp to compare the real terrain. Samples may show another section or a different run within the same recording. Timeline checks use small preview frames.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
   );
   const field = $("find");
   field.value = r.line ? "" : r.name;
@@ -394,11 +404,34 @@ async function footage() {
         a.textContent = label;
         list.append(a);
       }
-      for (const clip of item.clips)
+      for (const clip of item.clips) {
         link(
           "https://www.youtube.com/watch?v=" + clip.id,
           clip.match + " · " + clip.by + " — " + clip.title,
         );
+        const check = review[clip.id];
+        if (!check) continue;
+        const detail = document.createElement("div");
+        detail.className = "sample";
+        detail.textContent =
+          check.method +
+          (check.width ? " · " + check.width + "px" : "") +
+          " · " +
+          check.cue;
+        const line = document.createElement("div");
+        for (const time of new Set(check.times)) {
+          const a = document.createElement("a");
+          a.href =
+            "https://www.youtube.com/watch?v=" + clip.id + "&t=" + time + "s";
+          a.textContent =
+            Math.floor(time / 60) + ":" + String(time % 60).padStart(2, "0");
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          line.append(a);
+        }
+        detail.append(line);
+        list.append(detail);
+      }
       link(
         "https://www.youtube.com/results?search_query=" +
           encodeURIComponent(
@@ -418,7 +451,7 @@ async function footage() {
 
 $("settings").onclick = () => {
   dialog(
-    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">By trail difficulty</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
+    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">Natural · terrain and shade</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
   );
   $("footage").onclick = footage;
   $("people").selectedIndex = +!crowded;

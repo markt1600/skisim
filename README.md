@@ -30,12 +30,16 @@ The [resort trail status list](https://www.whistlerblackcomb.com/the-mountain/mo
 
 - 209 routes use mapped lines, including joined segments and name matches. A line may only cover part of a published run.
 - 58 estimated routes include split sections, paths inferred from mapped ski areas, and the Mountain Star access route.
-- 30 entries use clearly labelled nearby substitutes where a reliable centreline was unavailable. These are stand-ins and need further mapping. The catalogue includes parks but does not recreate their individual features.
+- 30 entries use clearly labelled nearby substitutes where a reliable centreline was unavailable. These are stand-ins and need further mapping. Parks include illustrative snow ramps. The layout and dimensions are not surveyed.
 - The audit in [public/audit.json](public/audit.json) samples each route about every five metres. It tests for bright snow in January or April within roughly five metres of the line, using an August image to help interpret shadows. Review intervals mark groups of four or more consecutive misses. Snow under a line cannot establish that it follows a specific trail. The imagery cannot resolve individual trees or narrow connectors reliably.
 - Terrain follows a resampled elevation model. Trail widths, grooming, trees, roofs, facades, signs, tower locations, cabin shapes and cable heights are approximations. Village buildings use mapped footprints and estimated heights. Auto aims at successive turn points and steers with the same edge and braking model as manual. It also corrects drift at the trail boundary and assists on flat or reversed grades. The model separates ski direction from travel, builds edge pressure over time and varies grip with terrain curvature. Hard turns can skid, and prolonged overload can cause a fall. Physics, crashes and recovery are simplified. Sound is synthesized with Web Audio.
 - The local coordinate system is centred on 50.085° N, 122.943° W. X increases east and Z south, in metres. The central elevation raster spans 16 km and the horizon raster spans 60 km. Both store unsigned little-endian decimetres. Route metadata and points live in public/runs.json. The current build is configured for this resort.
 
 ## Visual model and field checks
+
+The [visual sampling log](SAMPLES.md) lists six timeline preview frames for each of 597 recordings and seven additional playback checks. The remaining eight of the original 612 had already been checked in playback. Six mismatches were removed from the in-app list. **Ride settings → Run footage** shows the sample times, observation and source for each retained link.
+
+Across the 297 route choices, 148 have a terrain preset selected by name or run family. Other choices keep the general terrain model. The [route table](TERRAIN.md) identifies presets and line quality. The presets are interpretations of terrain types. Neither dimensions nor exact feature positions were measured in the videos. The background elevation data, skier physics and rendering still apply to every route.
 
 See [field notes](REFERENCES.md) for timestamped video observations and the reference index. Open **Ride settings → Run footage** to compare a run with candidate videos online. All simulation assets work offline.
 
@@ -43,7 +47,11 @@ Desktop sunlight uses short height-field rays against terrain and estimated roof
 
 The Mountain Star approach uses an estimated walking line to the ski-out, a timber fence and red hydrant. The homes use repeated variants on mapped plots. Roof heights, windows, entrance positions, the exact road crossing and rail lengths are estimates. Architectural references informed the Roundhouse and Rendezvous entrances, the two PEAK 2 PEAK halls, and Horstman Hut. Most other buildings use generic materials on mapped footprints.
 
+The Magic Castle arch and Tree Fort walkway are representative structures beside estimated routes. Rock walls on Pakalolo, Quasar, Saudan Couloir, Lakeside Bowl, The Saddle, Secret Bowl and Sunset Boulevard are procedural. On traverses the model flattens part of the cross-slope around the mapped line. Snow pockets use the terrain shading channel and a procedural wind pattern. They do not predict current snow conditions.
+
 ## Data and references
+
+- [Rock Face 03](https://polyhaven.com/a/rock_face_03) diffuse material from Poly Haven, CC0. The conifer and branch atlases are original generated textures. No YouTube frames are included in the application.
 
 - Contains information licensed under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). Natural Resources Canada [BC Squamish 2016 HRDEM](https://datacube.services.geo.ca/api/collections/hrdem-lidar/items/BC-Squamish_2016-1m) terrain and surface data provide local ground corrections and canopy estimates at Mountain Star and Creekside. These are partial, historical patches. The wider area uses Mapzen.
 

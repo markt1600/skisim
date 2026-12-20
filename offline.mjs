@@ -8,6 +8,7 @@ for (const name of readdirSync("public")) {
     txt: "text/plain",
     json: "application/json",
     png: "image/png",
+    jpg: "image/jpeg",
     webp: "image/webp",
     bin: "application/octet-stream",
   }[name.split(".").pop()];

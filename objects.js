@@ -1,3 +1,4 @@
+import { features, disposeFeature } from "./features";
 import { nearFir, resetFirs } from "./fir";
 import { homes as plots } from "./village";
 import * as T from "three";
@@ -59,79 +60,27 @@ export function place(m, x, y, z, a = 0, s = 1) {
   m.setMatrixAt(m.count++, dummy.matrix);
   m.instanceMatrix.needsUpdate = true;
 }
-function pine(seed) {
-  let c = canvas(384, 1024),
-    rand = () =>
-      (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  c.fillStyle = "#413c38";
-  c.fillRect(185, 100, 14, 924);
-  function line(x, y, a, b, w, col) {
-    c.lineWidth = w;
-    c.strokeStyle = col;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(a, b);
-    c.stroke();
-  }
-  c.lineCap = "round";
-  for (let j = 0; j < 215; j++) {
-    let t = 1 - j / 215,
-      y = 18 + t * 913,
-      dx =
-        (rand() < 0.5 ? -1 : 1) *
-        (14 + 156 * t ** 0.7) *
-        (0.14 + rand() * 0.86),
-      dy = (0.28 + rand() * 0.44) * Math.abs(dx) + rand() * 31 - 19;
-    let dark = rand() < 0.5 ? "#0b2226" : "#173537",
-      snow = rand() > 0.46;
-    line(192, y, 192 + dx, y + dy, 4, dark);
-    for (let i = 0; i < 34; i++) {
-      let k = i / 34,
-        x = 192 + dx * k,
-        b = y + dy * k + Math.sin(k * 3) * 12 * t,
-        l = (rand() * 32 + 8) * (0.4 + t * 0.7) * (1 - 0.4 * k),
-        a = x + (rand() - 0.42) * l * 1.4;
-      line(x, b, a, b + l, 3 + rand() * 6, dark);
-      for (let z = 0; z < 4; z++)
-        line(
-          a,
-          b + l * 0.7,
-          a + (rand() - 0.5) * 19,
-          b + l + rand() * 14,
-          1.6,
-          dark,
-        );
-      if (snow || rand() < 0.17) {
-        let s = rand() * 5 + 1 + t * 3;
-        line(x, b - 3, a, b + l * 0.34, s + 3, "#7291af");
-        line(x, b - 6, a, b + l * 0.34 - 4, s, dx < 0 ? "#d6e8fa" : "#839eb7");
-        for (let u = 0; u < 9; u++) {
-          let px = x + rand() * 13 - 6,
-            py = b + rand() * l * 0.48 - 8;
-          line(
-            px,
-            py,
-            px + rand() * 7 - 3,
-            py + rand() * 6,
-            rand() * 3,
-            rand() < 0.5 ? "#e7eff7" : "#819ab3",
-          );
-        }
-      }
-    }
-  }
-  let tex = new T.CanvasTexture(c.canvas);
-  tex.colorSpace = T.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
+// Alpha-cut conifers for the middle distance, with separate three-
+// dimensional trunks and branch geometry close to the camera.
+const atlas = await new T.TextureLoader().loadAsync("/conifers.png");
+atlas.colorSpace = T.SRGBColorSpace;
+atlas.anisotropy = 4;
 let forests = Array.from({ length: 3 }, (_, i) => {
-  let g = new T.PlaneGeometry(0.395, 1).translate(0, 0.5, 0);
+  let g = new T.PlaneGeometry(0.339, 1).translate(0, 0.5, 0);
+  const [left, right] = [
+    [0, 0.316],
+    [0.318, 0.663],
+    [0.664, 1],
+  ][i];
+  const uv = g.attributes.uv;
+  for (let k = 0; k < uv.count; k++)
+    uv.setX(k, left + (right - left) * uv.getX(k));
   let m = new T.InstancedMesh(
     mergeGeometries([g, g.clone().rotateY(Math.PI / 2)]),
     new T.MeshBasicMaterial({
-      map: pine(980 + i),
-      alphaTest: 0.37,
+      map: atlas,
+      color: 0xc5daf1,
+      alphaTest: 0.31,
       side: T.DoubleSide,
     }),
     14000,
@@ -169,10 +118,15 @@ export function forest(x, z, r) {
       let h = H(a, b),
         rnd = hash(i + 7, j),
         d = gap(a, b);
+      const edge =
+        r.style?.trees && dist < 150 && d < 25 ? r.surface(a, b) : null;
+      const glade = edge && edge[2] > 0 && Math.abs(edge[0]) < 18;
       if (
         h > 1980 ||
-        rnd > density(a, b) * clamp((1980 - h) / 210) ||
-        d < 6 + hash(j + 42, i) * 5
+        rnd >
+          (glade ? (r.style.sparse ? 0.49 : 0.83) : density(a, b)) *
+            clamp((1980 - h) / 210) ||
+        (!glade && d < 6 + hash(j + 42, i) * 5)
       )
         continue;
       if (
@@ -201,6 +155,7 @@ export function forest(x, z, r) {
       )
         continue;
       let size = (9 + hash(j, i - 19) * 19) * clamp((2080 - h) / 325, 0.24, 1);
+      if (glade) size *= 0.57 + 0.32 * hash(i - 8, j);
       const height = canopyAt(a, b);
       if (height > 6) size = clamp(height, 7, 33);
       const variant = Math.floor(hash(i, j + 3) * 3);
@@ -450,22 +405,29 @@ export function neighborhood(r) {
 }
 export function markers(r) {
   const g = new T.Group();
+  features(g, r);
   const sticks = new T.Group();
   box(sticks, 0x254061, 0, 0.32, 0, 0.05, 2.4, 0.05);
   box(sticks, 0xf45a27, 0, 1.35, 0, 0.09, 0.39, 0.09);
   box(sticks, 0xffffff, 0, 1.38, 0, 0.1, 0.068, 0.1);
   let poles = batch(sticks, 1000);
-  for (let d = r.star ? r.merge : 12; d < r.len; d += 44) {
+  // Sparse boundary markers instead of paired gates on forest trails.
+  for (
+    let d = r.star ? r.merge : r.style.type === "play" ? r.len : 12;
+    d < r.len;
+    d += r.style.trees ? 205 : r.style.exposed ? 53 : 88
+  ) {
     let p = r.at(d),
       v = r.dir(d),
       w = r.width(d);
     for (let s of [-1, 1]) {
+      if (!r.style.exposed && s !== (hash(d, 73) > 0.5 ? 1 : -1)) continue;
       let x = p.x + v.z * w * s,
         z = p.z - v.x * w * s;
       place(poles, x, H(x, z), z);
     }
   }
-  for (let d of r.star ? [] : [24]) {
+  for (let d of r.star || r.len < 60 || r.style.trees ? [] : [24]) {
     let p = r.at(d),
       v = r.dir(d),
       s = sign(
@@ -491,7 +453,7 @@ export function markers(r) {
       scene.remove(obj);
       obj.traverse((m) => {
         m.geometry?.dispose();
-        m.material?.map?.dispose();
+        disposeFeature(m);
         m.material?.dispose();
       });
       obj.dispose?.();

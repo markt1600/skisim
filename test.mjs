@@ -62,6 +62,10 @@ try {
       "Mountain Star",
       "Burnt Stew Trail Upper",
       "Jersey Cream Upper",
+      "Sunset Boulevard",
+      "Bark Sandwich",
+      "Pakalolo",
+      "Southside Green",
     ]) {
       let r = runs.find((r) => r.name === name);
       surfaceFor(r);
@@ -107,7 +111,19 @@ try {
         jolt.toFixed(2),
       ]);
     }
+    const bank = runs.find((r) => r.name === "Sunset Boulevard");
+    surfaceFor(bank);
+    const q = bank.at(bank.len * 0.29),
+      heading = bank.dir(bank.len * 0.29);
+    const sideHeight = () =>
+      Math.abs(
+        H(q.x - 3 * heading.z, q.z + 3 * heading.x) -
+          H(q.x + 3 * heading.z, q.z - 3 * heading.x),
+      );
+    const crossSlope = sideHeight();
     surfaceFor(runs.find((r) => r.name === "Peak to Creek Lower"));
+    if (!(crossSlope < sideHeight() * 0.42))
+      throw Error("Traverse bench did not reduce the cross-slope");
     return { tests, descents };
   });
   const [coast, powder, brake, tuck, hold] = motionReport.tests.map(
@@ -130,6 +146,10 @@ try {
   await p.click("#footage");
   await p.fill("#find", "Mountain Star");
   await p.waitForSelector('#footList a[href*="G3DauznGXa4"]');
+  await p.fill("#find", "Sunset Boulevard");
+  assert((await p.locator("#footList .sample a").count()) >= 6);
+  await p.fill("#find", "Crabapple Lower");
+  assert.equal(await p.locator("#footList .sample").count(), 1);
   await p.click(".close");
 
   let report = await p.evaluate(async () => {

@@ -94,13 +94,13 @@ export function arrival(r) {
   if (r.line || r.len < 100) return;
   const rand = T.MathUtils.seededRandom;
   rand(1203 + r.name.length);
-  const spacing = r.d > 2 ? 118 : 55;
+  const spacing = r.style?.spacing ?? (r.d > 2 ? 118 : 55);
   for (let s = 44; s < r.len; s += spacing * (0.54 + rand() * 0.95)) {
     let i = people.length;
     people.push({
       start: s,
       phase: rand() * 6.28,
-      pace: 7 + rand() * 8,
+      pace: (7 + rand() * 8) * (r.style?.pace ?? 1),
       side: i % 2 ? -1 : 1,
       turn: 0.084 + rand() * 0.052,
       size: 0.91 + rand() * 0.16,

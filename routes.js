@@ -1,4 +1,5 @@
 import { H, V, clamp, mix } from "./mountain";
+import { styleFor } from "./terrain-style";
 export const runs = await (await fetch("/runs.json")).json();
 export function path(r) {
   if (r.at) return r;
@@ -31,6 +32,7 @@ export function path(r) {
       .sub(r.at(d - 4))
       .setY(0)
       .normalize();
+  r.style = styleFor(r);
   r.width = (d) =>
     r.star && d < r.merge
       ? d < r.walk
@@ -38,8 +40,8 @@ export function path(r) {
         : 2.2
       : clamp(
           r.w[Math.min(r.w.length - 1, Math.floor(d / 10))],
-          6,
-          r.d > 2 ? 13 : 23,
+          r.style.floor ?? (r.style.cap ? Math.min(3.8, r.style.cap) : 6),
+          r.style.cap ?? (r.style.exposed ? 27 : r.d > 2 ? 13 : 23),
         );
   const bins = new Map();
   for (let d = 0; d < len; d += 2) {
@@ -49,10 +51,23 @@ export function path(r) {
     const v = r.dir(d);
     bins.get(key).push([q.x, q.z, d, v.x, v.z]);
   }
-  r.surface = (x, z) => {
+  r.surface = (x, z, bench = false) => {
     let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000,
       best = 2400,
       point = null;
+    if (
+      bench &&
+      !bins.has(k) &&
+      !bins.has(k + 1) &&
+      !bins.has(k - 1) &&
+      !bins.has(k + 10000) &&
+      !bins.has(k - 10000) &&
+      !bins.has(k + 10001) &&
+      !bins.has(k - 10001) &&
+      !bins.has(k + 9999) &&
+      !bins.has(k - 9999)
+    )
+      return null;
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++) {
         let pts = bins.get(k + a + b * 10000);
@@ -66,11 +81,12 @@ export function path(r) {
             }
           }
       }
+    if (bench && best > 196) return null;
     if (best > 1500) return [50, 0, 0];
     const [px, pz, along, vx, vz] = point,
       u = x - px,
       w = z - pz;
-    return [vx * w - vz * u, along + u * vx + w * vz, r.width(along)];
+    return [vx * w - vz * u, along + u * vx + w * vz, r.width(along), vx, vz];
   };
   r.clear = (x, z) => {
     let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000;

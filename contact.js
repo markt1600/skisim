@@ -7,6 +7,7 @@ import {
   clamp,
   mix,
   mobile,
+  snowAt,
   snowRelief,
 } from "./mountain";
 
@@ -86,7 +87,7 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
     return;
   }
   if (reset) previous = null;
-  const depth = uniforms.snowType.value;
+  const depth = snowAt(p.x, p.z);
   const sample = (forward, side) => {
     let x = p.x + v.x * forward - v.z * side,
       z = p.z + v.z * forward + v.x * side;

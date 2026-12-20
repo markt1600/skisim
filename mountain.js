@@ -117,7 +117,24 @@ function sample(a, n, x, z, s) {
     mix(mix(a[i], a[i + 1], u), mix(a[i + n], a[i + n + 1], u), z % 1) * 0.1
   );
 }
+// Form a skiable bench across steep traverses. Sample directly under
+// the projected centre so longitudinal pitch and rollers are preserved.
 export function H(x, z) {
+  const ground = bareEarth(x, z);
+  if (route?.style?.type !== "traverse") return ground;
+  const point = route.surface(x, z, true);
+  if (!point) return ground;
+  const [side, d, width, vx, vz] = point;
+  const blend =
+    clamp((width * 1.55 - Math.abs(side)) / (width * 0.85)) *
+    clamp(Math.min(d, route.len - d) / 12);
+  const centre = bareEarth(x + side * vz, z - side * vx);
+  return (
+    ground +
+    clamp(centre - ground, -4, 4) * 0.89 * blend * blend * (3 - 2 * blend)
+  );
+}
+function bareEarth(x, z) {
   let r = Math.max(Math.abs(x), Math.abs(z));
   if (r > 8000) return sample(far, 1001, x, z, 60);
   let y = sample(near, 1601, x, z, 10) + lidar(x, z, "heights");
@@ -178,7 +195,9 @@ export const uniforms = {
   wake: { value: null },
   wakeOrigin: { value: new T.Vector2(1e6, 1e6) },
   pose: { value: new T.Vector4() },
+  naturalCover: { value: 1 },
   snowType: { value: 0 },
+  textureRelief: { value: 0 },
   powder: { value: powder },
   tracked: { value: tracked },
   drifts: { value: drifts },
@@ -241,7 +260,7 @@ export function shadows(x, z, trees) {
 const header = `
 #include <logdepthbuf_pars_fragment>
 varying vec3 piste;
-uniform float snowType;
+uniform float snowType,textureRelief,naturalCover;
 uniform sampler2D powder,tracked,drifts;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
 uniform vec2 origin,skier,wakeOrigin;
@@ -317,15 +336,18 @@ const land = material(`
  c+=(grit-.5)*.047;
  // Local snow coordinates follow the centreline. Independent grain scales
  // keep the snow field stable as the camera turns and changes speed.
- float depth=snowType;
+ float pocket=sin(p.x*.066+p.y*.032)*cos(p.y*.114-p.x*.018);
+ float depth=clamp(snowType+naturalCover*(.14*(info.r-.36)+(.056+.062*snowType)*pocket),0.,1.);
  float groom=(1.-smoothstep(.62,1.04,abs(piste.x)/max(1.,piste.z)))*step(1.,piste.z)*(1.-smoothstep(19.,34.,r));
- groom*=1.-snowType;
+ groom*=1.-depth;
  vec2 q=p+vec2(f,grit)*.11;
  vec3 drift=texture2D(drifts,p/79.+.03*f).rgb;
  vec3 fine=texture2D(powder,q/2.65).rgb;
  vec3 lumps=texture2D(powder,mat2(.82,.57,-.57,.82)*p/9.7+drift.xy*.05).rgb;
  vec3 packed=texture2D(tracked,p/5.1).rgb;
- float chopped=clamp(.1+.52*smoothstep(.35,.8,f)+.16*snowType,0.,1.);
+ float churn=smoothstep(.31,.68,fb(p*.155+drift.xy*.39));
+ float chopped=clamp(.08+.46*churn+.16*snowType+.39*textureRelief,0.,1.);
+ groom*=1.-churn*.72;
  vec2 bumps=(fine.xy-.577)*.86+(lumps.xy-.577)*(.53+.35*(1.-groom))+
  (packed.xy-.586)*chopped+(drift.xy-.5)*1.3;
  float nearSnow=1.-smoothstep(23.,96.,r);
@@ -333,7 +355,7 @@ const land = material(`
  float delta=dot(micro-normal,sun);
  float ao=(fine.b-.65)*.36+(packed.b-.72)*.29+(lumps.b-.65)*.48;
  float soft=(drift.b-.54)*.14;
- c*=.958;
+ c*=.932;
  c+=nearSnow*(ao+delta*.50)*mix(1.,.51,groom)+soft*(1.-smoothstep(120.,420.,r));
  float wave=piste.x+.023*sin(piste.y*.55)+.005*sin(piste.y*1.1);
  float seam=abs(fract(wave/4.6)-.5);
@@ -347,7 +369,15 @@ const land = material(`
  vec2 lane=vec2(piste.x+.31*sin(piste.y*.21+f),piste.y);
  float rake=texture2D(tracked,lane/vec2(4.2,21.)).g-.58;
  float stria=texture2D(powder,lane/vec2(.94,12.)).r-.57;
- c+=groom*(marks*.72+rake*.18+stria*.28)+worn*.16*nearSnow*(1.-depth*.9);
+ c+=groom*(marks*.55+rake*.16+stria*.29)+worn*.135*nearSnow*(1.-depth*.9);
+ // Directional wind crust, fine-grained glints and blue ambient light
+ // in the compressed, shaded side of the grooves.
+ vec2 blown=vec2(.87*p.x+.49*p.y,.87*p.y-.49*p.x);
+ float crust=texture2D(drifts,blown/vec2(14.,4.)+drift.xy*.14).b-.54;
+ c+=crust*(.08+.16*textureRelief)*nearSnow;
+ c-=vec3(.085,.059,.025)*max(0.,-delta)*chopped*nearSnow;
+ float sparkle=pow(max(0.,dot(micro,normalize(sun-normalize(v)))),62.);
+ c+=smoothstep(.79,.98,grainy)*sparkle*light*.64*nearSnow;
  c=mix(c,vec3(.83,.9,.99)+.15*light,.13*depth*nearSnow);
  vec3 halfV=normalize(sun-normalize(v));
  c+=vec3(.97,.98,1.)*pow(max(0.,dot(micro,halfV)),34.)*.17*nearSnow;
@@ -417,6 +447,9 @@ const land = material(`
  float bank=exp(-pow(abs(h-cloudElev)/270.,2.))*smoothstep(2100.,6000.,r);
  float veil=bank*(.29+.55*fb(p*.0019+clock*.002));
  c=mix(c,vec3(.855,.88,.92),veil);
+ // A continuous highlight shoulder retains detail on sunlit snow.
+ c-=max(c-.823,vec3(0.))*.23;
+ c=mix(c,c*vec3(.934,.963,1.023),smoothstep(120.,2300.,r)*.72);
  gl_FragColor=vec4(mix(c,horizon,fog),1.);
 `);
 const axis = [0];
@@ -444,20 +477,36 @@ geo.setAttribute("surface", surface);
 let route;
 export function surfaceFor(r, snow = "natural") {
   route = r;
+  uniforms.naturalCover.value = +(snow === "natural");
   last.x = 1e6;
   uniforms.snowType.value =
-    snow === "natural" ? (r.d > 2 ? 0.76 : 0.08) : +snow;
+    snow === "natural" ? (r.style?.depth ?? (r.d > 2 ? 0.66 : 0.08)) : +snow;
+  uniforms.textureRelief.value = r.style?.rough ?? (r.d > 2 ? 0.34 : 0.1);
 }
 const terrain = new T.Mesh(geo, land);
 terrain.frustumCulled = false;
 scene.add(terrain);
 let last = V(1e5, 0, 0);
 // The same snow surface drives mesh displacement and ski suspension.
+// Use the same coordinates and exposure channel as the snow shader.
+// Natural snow varies through shaded terrain. Explicit snow overrides
+// stay uniform for repeatable runs and comparisons.
+export function snowAt(x, z) {
+  const depth = uniforms.snowType.value;
+  if (!uniforms.naturalCover.value) return depth;
+  const exposure =
+    cover[(Math.round(800 + z / 10) * 1601 + Math.round(800 + x / 10)) * 4] /
+      255 || 0;
+  const pocket =
+    Math.sin(x * 0.066 + z * 0.032) * Math.cos(z * 0.114 - x * 0.018);
+  return clamp(
+    depth + 0.14 * (exposure - 0.36) + (0.056 + 0.062 * depth) * pocket,
+  );
+}
 export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
   if (!coord) return 0;
   const [u, v, w] = coord;
-  const rough =
-    clamp(Math.abs(u) / Math.max(w, 1) - 0.52) + uniforms.snowType.value;
+  const rough = clamp(Math.abs(u) / Math.max(w, 1) - 0.52) + snowAt(a, b);
   const drift =
     Math.sin(0.47 * a + 0.23 * b) * Math.cos(0.65 * b - 0.4 * a) * 0.13 +
     Math.sin(a * 1.91 + b * 0.87) * Math.sin(b * 1.56 - a * 0.72) * 0.057;
@@ -483,6 +532,37 @@ export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
       clamp((Math.abs(u) - w * 0.72) * 0.65) *
       0.31 *
       Math.exp(-((Math.abs(u) - w) ** 2) / 11);
+  }
+  // Unequal turn troughs and compacted ridges. The same offsets
+  // feed geometry and boot suspension, so the bumps survive a restart.
+  if (w > 0 && !route.star) {
+    const edge = clamp(1 - Math.max(0, Math.abs(u) - w) * 0.24);
+    const phase =
+      v + 0.64 * Math.sin(u * 1.17 + v * 0.31) + 0.27 * Math.sin(v * 0.49);
+    const ridges =
+      Math.sin(phase * 1.22) * Math.cos(u * 1.58 + 0.29 * Math.sin(v * 0.8));
+    const pile = Math.pow(0.5 + 0.5 * ridges, 2.5) - 0.22;
+    berm +=
+      edge *
+      uniforms.textureRelief.value *
+      (pile * 0.48 + 0.064 * Math.sin(phase * 0.82));
+    if (route.style?.bank) {
+      const side = u * route.style.bank - w * 0.8;
+      berm +=
+        clamp((side + 1.7) / 4) *
+        clamp((11 - side) / 5) *
+        (1.4 + 0.35 * Math.sin(v * 0.074));
+    }
+    if (route.style?.type === "park") {
+      const local = ((v % 68) + 68) % 68;
+      const lip = Math.max(0, 1 - Math.abs(u) / 5.8);
+      berm +=
+        lip *
+        lip *
+        clamp((local - 18) / 11) ** 2 *
+        clamp((38 - local) / 9) *
+        1.34;
+    }
   }
   return drift * (0.13 + rough * 1.15) + berm;
 }

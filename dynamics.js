@@ -1,4 +1,4 @@
-import { H, V, clamp, mix, uniforms, gap } from "./mountain";
+import { H, V, clamp, mix, snowAt, gap } from "./mountain";
 
 const gravity = 9.81;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -109,7 +109,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
     return { d, speed: 1.8, dir: v, pos: r.at(d) };
   }
   const terrain = slopeAt(p),
-    dep = uniforms.snowType.value;
+    dep = snowAt(p.x, p.z);
   const aheadX = Math.sin(m.yaw) * 3,
     aheadZ = -Math.cos(m.yaw) * 3;
   terrain.curvature =
@@ -138,7 +138,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
     bend = clamp(1 - axis.dot(r.dir(d + look * 1.5)));
     const narrow = r.star && d < r.merge;
     const phase =
-      (d + look) * 0.104 +
+      (d + look) * (r.style?.trees ? 0.145 : r.style?.exposed ? 0.086 : 0.104) +
       0.86 * Math.sin(d * 0.021) +
       0.35 * Math.sin(d * 0.053);
     const arc =
@@ -155,6 +155,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
     const limit = narrow
       ? 4.4
       : pace *
+        (r.style?.pace ?? 1) *
         clamp(14 + grade * 10, 10, 19) *
         (1 - 0.55 * Math.sqrt(bend)) *
         (1 - 0.14 * depth);

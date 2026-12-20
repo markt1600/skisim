@@ -1,6 +1,6 @@
 # Whistler Blackcomb reference checks
 
-The [run index](FOOTAGE.md) lists 295 distinct resort entries and the two extra routes. Searches grouped shared names by mountain, then checked sections with fewer than two matches separately. Titles and descriptions were normalized for punctuation, spelling and upper/lower order. A match can still describe an entire outing, a lift or a nearby trail. Watch the relevant section before treating it as evidence. The 612 distinct video links are candidates. The observations below come from selected frames in 21 videos. No footage is redistributed.
+The [run index](FOOTAGE.md) lists 295 distinct resort entries and the two extra routes. Searches grouped shared names by mountain, then checked sections with fewer than two matches separately. Titles and descriptions were normalized for punctuation, spelling and upper/lower order. A match can still describe an entire outing, a lift or a nearby trail. Watch the relevant section before treating it as evidence. The original 612 links were screened using playback or timeline samples. After six exclusions, 606 distinct candidates remain. See the [sampling log](SAMPLES.md) for the 604 additional checks. The observations below come from selected frames in 21 videos. No footage is redistributed.
 
 ## Selected visual checks
 

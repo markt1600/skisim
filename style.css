@@ -598,3 +598,21 @@ body.compact.manual #touch {
 #footage {
   margin-top: 8px;
 }
+.sample {
+  font-size: 13px;
+  color: #adc4d3;
+  line-height: 1.4;
+  border-bottom: 1px solid #ffffff21;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+}
+.sample div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+#footList .sample a {
+  margin: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
