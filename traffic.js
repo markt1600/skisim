@@ -1,3 +1,4 @@
+import { contactTime, obstacle } from "./collisions.js";
 import * as T from "three";
 import { V, H, clamp, mix, scene, snowRelief, mobile } from "./mountain";
 import { batch, box } from "./objects";
@@ -61,8 +62,7 @@ box(torso, 0x3a536c, 0, 0.723, -0.22, 0.322, 0.082, 0.207);
 const base = batch(legs, 50),
   tops = batch(torso, 50),
   dummy = new T.Object3D();
-let people = [],
-  time = 0;
+let people = [];
 const colors = [
   0xe83414, 0x098c9b, 0xf0b023, 0x265290, 0x812145, 0xe46d11, 0x313c48,
   0x8dbe35,
@@ -90,7 +90,7 @@ function put(mesh, q, yaw, pitch, angle, size) {
 }
 export function arrival(r) {
   people = [];
-  time = 0;
+
   if (r.line || r.len < 100) return;
   const rand = T.MathUtils.seededRandom;
   rand(1203 + r.name.length);
@@ -98,7 +98,9 @@ export function arrival(r) {
   for (let s = 44; s < r.len; s += spacing * (0.54 + rand() * 0.95)) {
     let i = people.length;
     people.push({
-      start: s,
+      travel: s,
+      down: 0,
+      q: null,
       phase: rand() * 6.28,
       pace: (7 + rand() * 8) * (r.style?.pace ?? 1),
       side: i % 2 ? -1 : 1,
@@ -109,43 +111,85 @@ export function arrival(r) {
     });
   }
 }
-export function traffic(r, pos, d, dt, enabled, speed) {
-  time += dt;
-  base.count = tops.count = shade.count = 0;
-  if (!enabled || r.line || !people.length) return;
-  let first = r.star ? r.merge : 0;
-  for (let skier of people) {
-    const span = r.len - first;
-    if (span <= 0) continue;
-    let u = ((skier.start + skier.pace * time) % span) + first;
-    if (Math.abs(u - d) > (mobile ? 160 : 245)) {
+
+// Advance other skiers on the same clock as the player. Never sweep a
+// wraparound, a newly visible skier or a scrubbed position across the hill.
+export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
+  const first = r.star ? r.merge : 0,
+    span = r.len - first;
+  let hit = null;
+  for (const skier of people) {
+    if (skier.down > 0) {
+      skier.down = Math.max(0, skier.down - dt);
+      continue;
+    }
+    const last = skier.travel % span;
+    skier.travel += skier.pace * dt;
+    const u = (skier.travel % span) + first;
+    const prev = skier.q;
+    skier.q = null;
+    if (
+      !enabled ||
+      Math.abs(u - d) > (mobile ? 160 : 245) ||
+      u < first + 2 ||
+      u >= r.len - 2
+    ) {
       skier.passed = false;
       continue;
     }
-    if (u < first + 2 || u >= r.len - 2) continue;
     const width = r.width(u),
       a = u * skier.turn + skier.phase;
-    let v = r.dir(u),
+    const v = r.dir(u),
       q = r.at(u);
     const offset =
       skier.side *
-      (Math.min(width * 0.52, 6.5) +
-        Math.sin(a) * Math.min(2.45, width * 0.21));
+      (Math.min(width * 0.55, 6.5) +
+        Math.sin(a) * Math.min(2.45, width * 0.16));
     q.x -= v.z * offset;
     q.z += v.x * offset;
-    const distance = Math.hypot(q.x - pos.x, q.z - pos.z);
-    if (distance < 5) {
-      // Keep a berth around the player's line during overtakes.
-      let side = (q.z - pos.z) * v.x - (q.x - pos.x) * v.z;
-      let avoid =
-        (1 - distance / 5) ** 2 * 2.2 * (Math.sign(side) || skier.side);
-      q.x -= v.z * avoid;
-      q.z += v.x * avoid;
-      if (!skier.passed && distance < 3.7 && Math.abs(speed - skier.pace) > 2) {
-        passing(Math.sign(side), Math.abs(speed - skier.pace));
-        skier.passed = true;
-      }
+    const continuous = prev && u - first >= last;
+    if (obstacle(continuous ? prev : q, q, 0.37)) continue;
+    skier.q = q;
+    skier.u = u;
+    skier.v = v;
+    skier.a = a;
+    const distance = Math.hypot(q.x - to.x, q.z - to.z);
+    if (distance < 3.7 && !skier.passed && Math.abs(speed - skier.pace) > 2) {
+      passing(
+        Math.sign((q.z - to.z) * v.x - (q.x - to.x) * v.z),
+        Math.abs(speed - skier.pace),
+      );
+      skier.passed = true;
     }
+    if (!canHit) continue;
+    const size =
+      skier.size * clamp(Math.min(u - first, r.len - u) / 8, 0.12, 1);
+    const f = contactTime(
+      from,
+      to,
+      continuous ? prev : q,
+      q,
+      0.43 + 0.43 * size,
+    );
+    if (f <= 1 && (!hit || f < hit.t))
+      hit = { t: f, kind: "Skier", skier, prev: continuous ? prev : q };
+  }
+  return hit;
+}
+export function knockDown(hit) {
+  const s = hit.skier;
+  s.q.lerp(hit.prev, 1 - hit.t);
+  s.down = 2.1;
+}
+export function traffic(r, pos, d, enabled) {
+  base.count = tops.count = shade.count = 0;
+  if (!enabled || r.line) return;
+  const first = r.star ? r.merge : 0;
+  for (const skier of people) {
+    const { u, v, a, q } = skier;
+    if (!q) continue;
+    const distance = Math.hypot(q.x - pos.x, q.z - pos.z);
+    const fall = clamp(Math.min((2.1 - skier.down) * 3.6, skier.down * 2.6));
     q.y = H(q.x, q.z) + 0.05 + (distance < 30 ? snowRelief(q.x, q.z) : 0);
     let yaw = Math.atan2(-v.x, -v.z) - Math.cos(a) * skier.side * 0.245;
     let pitch = Math.atan(
@@ -153,12 +197,22 @@ export function traffic(r, pos, d, dt, enabled, speed) {
     );
     let lean = -Math.sin(a) * skier.side * 0.42;
     let size = skier.size * clamp(Math.min(u - first, r.len - u) / 8, 0.12, 1);
-    put(base, q, yaw, pitch, -lean * 0.14, size);
+    const roll = skier.side * fall * 1.49;
+    const feet = q.clone();
+    feet.y += 0.14 * fall;
+    put(base, feet, yaw, pitch, roll - lean * 0.14 * (1 - fall), size);
     let hip = V(0, 0.8 * size, 0.04)
       .applyQuaternion(dummy.quaternion)
-      .add(q);
+      .add(feet);
     tops.setColorAt(tops.count, skier.color);
-    put(tops, hip, yaw + lean * 0.32, pitch * 0.3, -lean, size);
+    put(
+      tops,
+      hip,
+      yaw + lean * 0.32,
+      pitch * (0.3 + 0.7 * fall),
+      roll - lean * (1 - fall),
+      size,
+    );
     let mid = V(q.x + 0.81, q.y, q.z - 0.66);
     mid.y =
       H(mid.x, mid.z) + 0.046 + (distance < 30 ? snowRelief(mid.x, mid.z) : 0);

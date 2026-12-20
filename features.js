@@ -1,3 +1,4 @@
+import { course } from "./collisions.js";
 import * as T from "three";
 import { H, cliff } from "./mountain";
 
@@ -8,6 +9,7 @@ function outcrop(group, r, side, from, to, scale, setback) {
     uv = [],
     index = [],
     color = [];
+  let previous;
   const count = Math.ceil((to - from) / 0.92);
   for (let i = 0; i <= count; i++) {
     const t = i / count,
@@ -44,6 +46,11 @@ function outcrop(group, r, side, from, to, scale, setback) {
       const bedding =
         Math.floor(f * 6) * 0.09 + Math.sin(d * 0.63 + f * 5) * 0.12;
       const y = H(x, z) + height * f - 1.4 * (1 - f) + layer * 0.49 + bedding;
+      if (j === 1) {
+        if (previous && height > 1.6)
+          course.add("Cliff", [previous, { x, z }], 0.28);
+        previous = { x, z };
+      }
       pos.push(x, y, z);
       uv.push(d / 9 + 0.07 * f, y / 9);
       const a = 0.7 + layer * 0.19 + 0.1 * Math.cos(2 * y);

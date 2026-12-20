@@ -1,3 +1,4 @@
+import { obstacle } from "./collisions.js";
 import * as T from "three";
 import { scene, camera, V, H, clamp, canvas, snowRelief } from "./mountain";
 import { contact } from "./contact";
@@ -282,6 +283,11 @@ export function view({
       V(-dir.z, 0, dir.x),
       lean * (chase ? 0.24 : 0.31),
     );
+  if (!ride) {
+    const obstruction = obstacle(pos, camera.position, 0.12);
+    if (obstruction)
+      camera.position.lerp(pos, 1 - Math.max(0, obstruction.t - 0.03));
+  }
   camera.position.y += ride
     ? chase
       ? 3

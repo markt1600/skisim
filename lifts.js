@@ -1,3 +1,4 @@
+import { world } from "./collisions.js";
 import * as T from "three";
 import { scene, canvas, H, V, mix, clamp } from "./mountain";
 import { box, batch, place } from "./objects";
@@ -133,6 +134,7 @@ export const lifts = (await (await fetch("/lifts.json")).json())
         peakTerminal(centre, h, yaw);
       } else if (end) place(terminals, q.x, h, q.z, yaw);
       else {
+        world.add("Lift tower", [q], peak ? 3 : 0.7);
         place(tops, q.x, h, q.z, yaw);
         let t = new T.Mesh(
           new T.CylinderGeometry(

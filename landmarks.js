@@ -1,3 +1,4 @@
+import { world } from "./collisions.js";
 import * as T from "three";
 import { H, scene, V, clamp, roofs } from "./mountain";
 import { box, bake } from "./objects";
@@ -67,10 +68,12 @@ function rail(g, r, start, end, side, count) {
           );
         }
       }
+    if (prev) world.add("Fence", [prev, q], 0.085);
     prev = q;
   }
 }
 function boulder(g, p, size) {
+  world.add("Rock", [p.clone()], size * 0.86);
   const stone = new T.DodecahedronGeometry(size, size < 1.5 ? 3 : 1);
   const xyz = stone.attributes.position;
   for (let i = 0; i < xyz.count; i++) {
@@ -253,7 +256,24 @@ function playArea(r, castle) {
     [3, 3],
     [3, -3],
   ].map(([a, b]) => [p.x - dir.z * a + dir.x * b, p.z + dir.x * a + dir.z * b]);
-  roofs.push([p.x, p.z, p.y + 3.8, footprint]);
+  if (castle) {
+    model.updateMatrixWorld();
+    for (const side of [-1, 1])
+      world.add(
+        "Castle wall",
+        [
+          [1.22, -2.1],
+          [3, -2.1],
+          [3, 2.1],
+          [1.22, 2.1],
+        ].map(([x, z]) => V(x * side, 0, z).applyMatrix4(model.matrixWorld)),
+      );
+  } else
+    world.add(
+      "Tree Fort",
+      footprint.map(([x, z]) => ({ x, z })),
+    );
+  roofs.push([p.x, p.z, p.y + 3.8, footprint, "custom"]);
 }
 
 export function landmarks(routes, star) {
@@ -382,6 +402,7 @@ export function landmarks(routes, star) {
   rail(g, star, star.merge - 22, star.merge - 6, 1.64, 2);
   const end = onSide(star, star.merge - 6.4, 1.64);
   const across = onSide(star, star.merge - 6.4, 4.3).sub(end);
+  world.add("Fence", [end, end.clone().add(across)], 0.08);
   for (const y of [0.62, 1])
     post(g, end.clone().add(V(0, y, 0)), across, 0.069, 0x765338);
   for (const [d, side] of [
@@ -398,6 +419,7 @@ export function landmarks(routes, star) {
   ]) {
     const foot = onSide(star, star.merge - d, side * (1.96 + (d % 4) * 0.46));
     const lean = V(side * 0.31, 11 + (d % 5), 0.18);
+    world.add("Tree", [foot.clone()], 0.18);
     post(g, foot, lean, 0.14 + (d % 3) * 0.032, d % 3 ? 0x584638 : 0x928577);
     for (let k = 0; k < 9; k++) {
       const a = k * 2.4 + d;
@@ -431,6 +453,7 @@ export function landmarks(routes, star) {
     );
     const rise = 7 + rand() * 6;
     const axis = V(rand() - 0.5, rise, rand() - 0.5);
+    world.add("Tree", [p.clone()], 0.14);
     post(g, p, axis, 0.077 + rand() * 0.082, 0xa29c8f);
     for (let j = 0; j < 6; j++) {
       const q = p.clone().addScaledVector(axis, 0.36 + rand() * 0.52);
@@ -440,6 +463,7 @@ export function landmarks(routes, star) {
     }
   }
   let h = onSide(star, star.walk + 6, -1.81);
+  world.add("Hydrant", [h.clone()], 0.18);
   post(g, h, V(0, 1.13, 0), 0.141, 0xc9271f);
   post(g, h.clone().add(V(-0.24, 0.76, 0)), V(0.48, 0, 0), 0.078, 0xb81812);
   post(g, h, V(0, 2.17, 0), 0.017, 0xb52911);

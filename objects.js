@@ -1,3 +1,4 @@
+import { course, trunks, world } from "./collisions.js";
 import { features, disposeFeature } from "./features";
 import { nearFir, resetFirs } from "./fir";
 import { homes as plots, insideBuilding } from "./village";
@@ -108,6 +109,7 @@ export function forest(x, z, r) {
   tx = x;
   tz = z;
   trees = [];
+  trunks.clear();
   // Expressway has distinct lines on both mountains. The source pair is Blackcomb's.
   const cover =
     r.name === "Expressway" && r.m === "Whistler"
@@ -180,14 +182,12 @@ export function forest(x, z, r) {
       const variant = Math.floor(hash(i, j + 3) * 3);
       if (!nearFir(a, h, b, size, hash(i - 3, j) * 3, variant, dist, place))
         place(forests[variant], a, h - 1.6, b, hash(i - 3, j) * 3, size);
-      if (dist < 200) trees.push([a, b, size]);
+      if (dist < 200) {
+        trees.push([a, b, size]);
+        trunks.add("Tree", [{ x: a, z: b }], clamp(size * 0.017, 0.16, 0.49));
+      }
     }
   shadows(x, z, trees);
-}
-export function collision(x, z) {
-  return trees.some(
-    ([a, b]) => Math.abs(x - a) < 0.83 && Math.abs(z - b) < 0.83,
-  );
 }
 export function sign(name, color, rating) {
   let c = canvas(1024, 192);
@@ -414,6 +414,13 @@ export function neighborhood(r) {
       dummy.scale.set(l / n / 7.65, sy, half / 4.5);
       dummy.updateMatrix();
       h.setMatrixAt(h.count++, dummy.matrix);
+      const door = h === homes[1] ? -0.82 : 0.66;
+      for (const side of [-1, 1])
+        world.add(
+          "Porch post",
+          [V(door + side * 1.22, 0, 6.48).applyMatrix4(dummy.matrix)],
+          0.2,
+        );
       h.instanceMatrix.needsUpdate = true;
       roofs.push([
         x,
@@ -434,13 +441,15 @@ export function neighborhood(r) {
           dz = half + 0.94 + k * 0.48;
         const a = x + Math.cos(yaw) * dx + Math.sin(yaw) * dz,
           b = z - Math.sin(yaw) * dx + Math.cos(yaw) * dz;
-        if (Math.abs(r.surface(a, b)[0]) > 3.1)
+        if (Math.abs(r.surface(a, b)[0]) > 3.1) {
+          world.add("Tree", [{ x: a, z: b }], 0.13);
           gardens.push([
             a,
             b,
             k === 0 ? 2.6 + hash(j, cx) * 2.5 : 1.1 + hash(k, x),
             k,
           ]);
+        }
       }
     }
   }
@@ -487,10 +496,17 @@ export function markers(r) {
       z = p.z + v.x * Math.min(r.star ? 5 : 10, r.width(d) * 0.82);
     s.position.set(x, H(x, z), z);
     s.rotation.y = Math.atan2(-v.x, -v.z);
+    for (const side of [-1, 1])
+      course.add(
+        "Signpost",
+        [{ x: x - side * v.z * 1.38, z: z + side * v.x * 1.38 }],
+        0.08,
+      );
     g.add(s);
   }
   scene.add(g);
   return () => {
+    course.clear();
     for (let obj of [poles, g]) {
       scene.remove(obj);
       obj.traverse((m) => {

@@ -1,6 +1,7 @@
+import { world, obstacle, trunks } from "./collisions.js";
 import { landmarks } from "./landmarks";
 import { advance, createMotion } from "./dynamics";
-let motion;
+let motion, plan;
 import {
   mobile,
   compact,
@@ -13,19 +14,14 @@ import {
   render,
   imagery,
   uniforms,
+  roofs,
   gap,
 } from "./mountain";
 import { runs, star, distance, nearest } from "./routes";
 import { moveLifts, lifts, rideRoute } from "./lifts";
-import {
-  corridors,
-  neighborhood,
-  forest,
-  markers,
-  collision,
-  refresh,
-} from "./objects";
-import { arrival, traffic } from "./traffic";
+import { corridors, neighborhood, forest, markers, refresh } from "./objects";
+import { planLine, guide, checkpoint } from "./avoidance.js";
+import { arrival, traffic, movePeople, knockDown } from "./traffic";
 import { flurry } from "./weather";
 import { contactAt, contact, clearLines } from "./contact";
 import { view } from "./skier";
@@ -102,7 +98,8 @@ function sync() {
 }
 function seek(a) {
   d = clamp(a, 0, r.len);
-  pos = r.at(d);
+  if (r.line) pos = r.at(d);
+  else ({ d, pos } = checkpoint(r, d, plan));
   dir = r.dir(d);
   motion = createMotion(dir);
   safe = d;
@@ -119,6 +116,7 @@ function seek(a) {
         : 5;
   $("notice").textContent = "";
   refresh();
+  if (!r.line) forest(pos.x, pos.z, r);
 }
 function start(route) {
   panel.close();
@@ -129,9 +127,11 @@ function start(route) {
   auto = true;
   paused = false;
   timeScale = 1;
-  seek(0);
+  trunks.clear();
   surfaceFor(r, snow);
   remove = r.line ? null : markers(r);
+  plan = r.line ? null : planLine(r);
+  seek(0);
   $("mountain").textContent =
     r.m.toUpperCase() + (r.line ? "" : " MOUNTAIN  ·  BC");
   $("title").textContent = r.name;
@@ -141,7 +141,7 @@ function start(route) {
   sync();
 }
 function mode(a) {
-  if (r.line || done) return;
+  if (r.line || done || fall > 0) return;
   if (a && !auto) {
     let v = speed;
     seek(nearest(pos, r));
@@ -558,6 +558,7 @@ function finish() {
 function step(dt) {
   t += dt;
   if (fall > 0) {
+    movePeople(r, pos, pos, d, dt, crowded, 0, false);
     fall -= dt;
     if (fall <= 0) {
       seek(safe);
@@ -571,30 +572,50 @@ function step(dt) {
     pos = r.at(d);
     dir = r.dir(d);
   } else {
+    const before = pos.clone(),
+      startD = d;
     const out = advance(motion, r, pos, d, speed, auto, keys, dt, pace);
     pos = out.pos;
     speed = out.speed;
     d = out.d;
     dir = out.dir;
     lean = motion.roll;
+    if (auto) guide(r, d, pos, plan);
+    const solid = obstacle(before, pos);
+    const other = movePeople(r, before, pos, d, dt, crowded, speed);
+    const hit = other && (!solid || other.t < solid.t) ? other : solid;
+    strain = motion.stress;
+    if (
+      hit ||
+      (!auto && strain > 0.95) ||
+      Math.max(Math.abs(pos.x), Math.abs(pos.z)) > 7750
+    ) {
+      if (hit) {
+        if (hit.skier) knockDown(hit);
+        const fraction = Math.max(
+          0,
+          hit.t - 0.02 / Math.max(0.02, before.distanceTo(pos)),
+        );
+        pos.lerp(before, 1 - fraction);
+        d = startD + (d - startD) * fraction;
+        pos.y = H(pos.x, pos.z);
+      }
+      fall = 2.1;
+      speed = 0;
+      impact();
+      $("notice").textContent =
+        (hit?.skier
+          ? "Skier collision"
+          : hit
+            ? hit.kind + " impact"
+            : "Wipeout") + " · Getting back up…";
+      return;
+    }
+    if (auto || gap(pos.x, pos.z) < 10) safe = Math.max(0, d - 5);
     if (auto) {
       if (d >= r.len - 0.2) finish();
       return;
     }
-    strain = motion.stress;
-    if (
-      (speed > 1 && collision(pos.x, pos.z)) ||
-      strain > 0.95 ||
-      Math.max(Math.abs(pos.x), Math.abs(pos.z)) > 7750
-    ) {
-      fall = 2.1;
-      speed = 0;
-      impact();
-      $("notice").textContent = "Wipeout · Getting back up…";
-      return;
-    }
-
-    if (gap(pos.x, pos.z) < 10) safe = d;
     if (pos.distanceTo(r.at(r.len)) > 10) return;
   }
   if (d >= r.len - 0.2 || !auto) finish();
@@ -636,7 +657,7 @@ function animate(now) {
     contact.slide = Math.max(contact.slide, motion.skid);
     forest(pos.x, pos.z, r);
     moveLifts(t, r, d);
-    traffic(r, pos, d, freeze ? 0 : dt * timeScale, crowded, speed);
+    traffic(r, pos, d, crowded);
     flurry(snowing);
     view({
       pos,
@@ -699,7 +720,15 @@ function animate(now) {
 }
 corridors.push(...lifts);
 neighborhood(star);
+
 landmarks(runs, star);
+for (const [, , , polygon, custom] of roofs) {
+  if (custom) continue;
+  world.add(
+    "Building",
+    polygon.map(([x, z]) => ({ x, z })),
+  );
+}
 start(runs.find((a) => a.name === "Peak to Creek Lower"));
 $("loading").remove();
 requestAnimationFrame(animate);

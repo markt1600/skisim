@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { impactTest } from "./impact-test.mjs";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -49,6 +50,7 @@ async function page(options = {}) {
   return p;
 }
 try {
+  await impactTest(browser, server.resolvedUrls.local[0]);
   let p = await page();
   const motionReport = await p.evaluate(async () => {
     let { advance, createMotion, glide } = await import("/dynamics.js"),

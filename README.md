@@ -45,7 +45,13 @@ All 297 routes now have terrain settings. The [route table](TERRAIN.md) lists su
 
 See [field notes](REFERENCES.md) for timestamped video observations and the reference index. Open **Ride settings → Run footage** to compare a run with candidate videos online. All simulation assets work offline.
 
-Desktop sunlight uses short height-field rays against terrain and estimated rooftops. This is a single shadow calculation, with separate projected tree and skier shadows and approximate sky reflections. Mobile omits the height rays. There is no general-purpose path tracing. Ski marks persist within a limited area. Other skiers are visual traffic with passing audio and do not cause crashes.
+Desktop sunlight uses short height-field rays against terrain and estimated rooftops. This is a single shadow calculation, with separate projected tree and skier shadows and approximate sky reflections. Mobile omits the height rays. There is no general-purpose path tracing. Ski marks persist within a limited area. Other skiers use moving collision circles with relative-motion checks. Hitting one knocks both skiers down for about two seconds. Turn off Other skiers in Ride settings to ski alone.
+
+## Collisions and recovery
+
+Both Auto and manual check the whole movement step against indexed building footprints, townhouse porches, trees, lift towers, signposts, modelled rails, boulders and rock banks. Auto plans a clearance line beside fixed hazards. Yellow Brick Road starts on clear ground a few metres past a building on its source line. The chase camera shortens its follow distance near obstacles. A collision stops movement at contact and returns the player to a clear route checkpoint. Lift rides are exempt.
+
+Contact uses horizontal body radii and ground footprints. Skis and poles do not snag independently. Overhangs, jumps over obstacles, skier-to-skier momentum transfer and articulated ragdoll dynamics are not modelled. Other skiers follow scripted paths, can disappear when a path is obstructed, and do not collide with one another. The player can collide with them.
 
 The Mountain Star approach uses an estimated walking line to the ski-out, a timber fence and red hydrant. The homes use repeated variants on mapped plots. Roof heights, windows, entrance positions, the exact road crossing and rail lengths are estimates. Architectural references informed the Roundhouse and Rendezvous entrances, the two PEAK 2 PEAK halls, and Horstman Hut. Most other buildings use generic materials on mapped footprints.
 

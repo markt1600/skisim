@@ -1,3 +1,4 @@
+import { world } from "./collisions.js";
 import * as T from "three";
 import { scene, canvas, H, roofs } from "./mountain";
 export const homes = await (await fetch("/homes.json")).json();
@@ -444,6 +445,15 @@ function entrance(x, z, yaw, roundhouse) {
   }
   g.position.set(x, H(x, z), z);
   g.rotation.y = yaw;
+  g.updateMatrixWorld();
+  const point = (x, z) => new T.Vector3(x, 0, z).applyMatrix4(g.matrixWorld);
+  world.add("Lodge entrance", [point(-4.5, 0.39), point(4.5, 0.39)], 0.35);
+  for (const side of [-1, 1])
+    world.add(
+      "Lodge column",
+      [point(5.9 * side, 4.45)],
+      roundhouse ? 0.79 : 0.29,
+    );
   scene.add(g);
 }
 entrance(-261, 1733.1, 0.078, true);
