@@ -1,0 +1,104 @@
+import { H, V, clamp, mix } from "./mountain";
+export const runs = await (await fetch("/runs.json")).json();
+export function path(r) {
+  if (r.at) return r;
+  let p = r.p.map(([x, z]) => V(x, 0, z)),
+    dist = [0];
+  for (let i = 1; i < p.length; i++)
+    dist.push(dist.at(-1) + p[i].distanceTo(p[i - 1]));
+  let len = (r.len = dist.at(-1));
+  function raw(d) {
+    d = clamp(d, 0, len);
+    let i = 1;
+    while (i < dist.length - 1 && dist[i] < d) i++;
+    return p[i - 1]
+      .clone()
+      .lerp(p[i], (d - dist[i - 1]) / (dist[i] - dist[i - 1] || 1));
+  }
+  r.at = (d) => {
+    let u = clamp(d, 0, len),
+      a = Math.min(u, len - u, r.star ? 4 : 9);
+    let q = raw(u)
+      .multiplyScalar(0.4)
+      .addScaledVector(raw(u - a), 0.3)
+      .addScaledVector(raw(u + a), 0.3);
+    q.y = H(q.x, q.z);
+    return q;
+  };
+  r.dir = (d) =>
+    r
+      .at(d + 4)
+      .sub(r.at(d - 4))
+      .setY(0)
+      .normalize();
+  r.width = (d) =>
+    r.star && d < r.merge
+      ? d < r.walk
+        ? 4
+        : 2.2
+      : clamp(
+          r.w[Math.min(r.w.length - 1, Math.floor(d / 10))],
+          6,
+          r.d > 2 ? 13 : 23,
+        );
+  const bins = new Map();
+  for (let d = 0; d < len; d += 2) {
+    let q = r.at(d),
+      key = Math.floor(q.x / 20) + Math.floor(q.z / 20) * 10000;
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push([q.x, q.z, d]);
+  }
+  r.surface = (x, z) => {
+    let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000,
+      best = 2400,
+      along = 0;
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++) {
+        let pts = bins.get(k + a + b * 10000);
+        if (pts)
+          for (let [u, v, d] of pts) {
+            let ds = (u - x) ** 2 + (v - z) ** 2;
+            if (ds < best) {
+              best = ds;
+              along = d;
+            }
+          }
+      }
+    if (best > 1500) return [50, 0, 0];
+    let p = r.at(along),
+      v = r.dir(along),
+      u = x - p.x,
+      w = z - p.z;
+    return [v.x * w - v.z * u, along + u * v.x + w * v.z, r.width(along)];
+  };
+  r.clear = (x, z) => {
+    let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000;
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++) {
+        let pts = bins.get(k + a + b * 10000);
+        if (pts)
+          for (let [u, v, d] of pts)
+            if ((x - u) ** 2 + (z - v) ** 2 < (r.width(d) + 0.65) ** 2)
+              return true;
+      }
+    return false;
+  };
+  return r;
+}
+runs.forEach(path);
+export const star = runs[0];
+export function nearest(q, r) {
+  let best = Infinity,
+    d = 0;
+  for (let i = 0; i <= r.len; i += 4) {
+    let a = r.at(i),
+      s = (a.x - q.x) ** 2 + (a.z - q.z) ** 2;
+    if (s < best) {
+      best = s;
+      d = i;
+    }
+  }
+  return d;
+}
+export const distance = (l) =>
+  l < 1000 ? Math.round(l) + " m" : (l / 1000).toFixed(1) + " km";

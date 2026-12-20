@@ -1,0 +1,149 @@
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import assert from "node:assert/strict";
+const server = await createServer({
+  server: { host: "127.0.0.1", port: 5199 },
+});
+await server.listen();
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || undefined,
+  args: ["--enable-unsafe-swiftshader"],
+});
+const errors = [];
+async function page(options = {}) {
+  const p = await browser.newPage(options);
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await p.goto(server.resolvedUrls.local[0]);
+  await p.waitForFunction(
+    () => document.getElementById("speed").textContent !== "0",
+  );
+  return p;
+}
+try {
+  let p = await page();
+  let report = await p.evaluate(async () => {
+    const { runs } = await import("/routes.js"),
+      { lifts } = await import("/lifts.js"),
+      { H } = await import("/mountain.js");
+    let bad = [],
+      gaps = [],
+      height;
+    for (let r of runs) {
+      for (let d = 0; d <= r.len; d += 3) {
+        let q = r.at(d),
+          v = r.dir(d);
+        if (
+          !Number.isFinite(q.y) ||
+          v.length() < 0.9 ||
+          !Number.isFinite(r.width(d))
+        ) {
+          bad.push(r.name);
+          break;
+        }
+      }
+    }
+    for (let l of lifts) {
+      let m = 1e6,
+        hi = 0;
+      for (let side of [1, -1])
+        for (let d = 0; d < l.len; d += 2) {
+          let q = l.at(d, side),
+            c = q.y - H(q.x, q.z);
+          m = Math.min(m, c);
+          hi = Math.max(hi, c);
+        }
+      if (m < 3.8) gaps.push([l.name, m]);
+      if (l.peak) height = hi;
+    }
+    return { bad, gaps, height, lifts: lifts.length, runs: runs.length };
+  });
+  console.log(report);
+  assert.equal(report.runs, 297);
+  assert.deepEqual(report.bad, []);
+  assert.deepEqual(report.gaps, []);
+  await p.click("#audio");
+  await p.click("#manual");
+  await p.keyboard.down("ArrowLeft");
+  await p.waitForTimeout(300);
+  await p.keyboard.up("ArrowLeft");
+  await p.click("#auto");
+  await p.click("#settings");
+  await p.selectOption("#snow", "1");
+  await p.click(".close");
+  const choose = async (name, i = 0) => {
+    await p.click("#route");
+    await p.fill("#find", name);
+    await p.locator(".row").nth(i).click();
+  };
+  const seek = async (n) =>
+    p.locator("#scrub").evaluate((el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input"));
+    }, n);
+  await choose("Mountain Star");
+  await seek(270);
+  await p.waitForFunction(() =>
+    document.querySelector("#detail").innerText.includes("Ski-out"),
+  );
+  await seek(999);
+  await p.waitForSelector("#next");
+  await p.locator("#next button").first().click();
+  await choose("Peak 2 Peak", 1);
+  await seek(500);
+  await p.mouse.move(530, 340);
+  await p.mouse.down();
+  await p.mouse.move(980, 360);
+  await p.mouse.up();
+  await p.click("#map");
+  await p.selectOption("#season", { index: 2 });
+  await p.click(".close");
+  await p.close();
+  p = await page({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+  });
+  await p.tap("#manual");
+  await p.waitForSelector("#touch");
+  await p.tap("[data-key=ArrowRight]");
+  for (let [width, height] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await p.waitForTimeout(450);
+    assert(
+      await p.evaluate(() =>
+        [
+          ...document.querySelectorAll("#touch button,#manual,#auto,#route"),
+        ].every((b) => {
+          let r = b.getBoundingClientRect();
+          return (
+            r.width &&
+            r.x >= 0 &&
+            r.y >= 0 &&
+            r.right <= innerWidth &&
+            r.bottom <= innerHeight
+          );
+        }),
+      ),
+    );
+    if (process.env.SHOTS)
+      await p.screenshot({
+        path: process.env.SHOTS + "/touch" + width + ".jpg",
+      });
+  }
+  await p.tap("#auto");
+  await p.tap("#route");
+  await p.fill("#find", "Cloud Nine");
+  await p.locator(".row").first().tap();
+  assert.deepEqual(errors, []);
+  console.log("Desktop and mobile smoke checks passed");
+} finally {
+  await browser.close();
+  await server.close();
+}

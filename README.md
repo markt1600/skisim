@@ -1,0 +1,46 @@
+# SkiSim · Whistler Blackcomb
+
+A browser-based WebGL 2 simulator for two mountains in British Columbia. The app starts in Auto on Peak to Creek Lower. Open the trail name to select another run, the Mountain Star approach or a lift. Select the speaker to start audio. Click the circular map for seasonal satellite views.
+
+## Play
+
+| Control | Action |
+| --- | --- |
+| Arrow keys | Take control, steer, tuck or brake |
+| A | Switch between manual and Auto. Rejoining snaps to the nearest point on the selected route. |
+| C / M | Change camera / toggle sound |
+| Space / R | Pause / restart |
+| Drag | Look around. On a lift, use the arrows as well. Double-click to centre. |
+| Progress bar | Jump to a location on the route |
+| Settings | Adjust visibility, snow, Auto pace, playback rate or mobile mode |
+
+Mobile mode uses touch controls, a smaller forest draw radius and a lower pixel ratio. After a fall the skier returns to a recent route checkpoint. Finishing offers nearby rides or runs. Transfers between selections are instant.
+
+## Development and deployment
+
+Use Node 22.12+ or Node 24. Run `npm ci` and `npm run dev`. The project uses Three.js and Vite. The app has no API tokens, database or runtime dependency on external terrain servers.
+
+- `npm run build` creates the static site in `dist`. Import this repository into Vercel with the included Vite configuration.
+- `npm run offline` creates a standalone SkiSim.html with all game assets embedded.
+- `npx playwright install chromium` then `npm test` checks route geometry, lift clearance, desktop navigation, ski-out transitions, ride selection and emulated touch controls. Set CHROME_CHANNEL to chrome to use an installed Google Chrome.
+
+## Coverage and accuracy
+
+The [resort trail status list](https://www.whistlerblackcomb.com/the-mountain/mountain-conditions/terrain-and-lift-status.aspx) was captured on 20 December 2026. The 296 rows give 295 distinct mountain/name combinations after collapsing a duplicated North Flute Bowl. The picker also offers a combined Peak to Creek and Mountain Star, for 297 choices plus 26 lift lines. The [winter map](https://www.whistlerblackcomb.com/the-mountain/about-the-mountain/trail-maps.aspx) provides additional context. This is a simulation with no live opening, avalanche, grooming or closure information. Do not use it for navigation.
+
+- 209 routes use mapped lines, including joined segments and name matches. A line may only cover part of a published run.
+- 58 estimated routes include split sections, paths inferred from mapped ski areas, and the Mountain Star access route.
+- 30 entries use clearly labelled nearby substitutes where a reliable centreline was unavailable. These are stand-ins and need further mapping. The catalogue includes parks but does not recreate their individual features.
+- The audit in [public/audit.json](public/audit.json) samples each route about every five metres. It tests for bright snow in January or April within roughly five metres of the line, using an August image to help interpret shadows. Review intervals mark groups of four or more consecutive misses. Snow under a line cannot establish that it follows a specific trail. The imagery cannot resolve individual trees or narrow connectors reliably.
+- Terrain follows a resampled elevation model. Trail widths, grooming, trees, roofs, facades, signs, tower locations, cabin shapes and cable heights are approximations. Village buildings use mapped footprints and estimated heights. Auto follows a smoothed line with assisted speed on traverses. Manual uses slope, drag, braking and turn inputs. Physics, crashes and recovery are simplified. Sound is synthesized with Web Audio.
+- The local coordinate system is centred on 50.085° N, 122.943° W. X increases east and Z south, in metres. The central elevation raster spans 16 km and the horizon raster spans 60 km. Both store unsigned little-endian decimetres. Route metadata and points live in public/runs.json. The current build is configured for this resort.
+
+## Data and references
+
+- Map features and geographic database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Includes runs and lifts via [OpenSkiMap](https://openskimap.org/) and roads, paths and building footprints from the OSM map API. The derived data are provided in public/.
+- [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) accessed 20 December 2026. See [source attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) including Natural Resources Canada and USGS. Elevation tiles are resampled and blended.
+- Contains modified Copernicus Sentinel data 2025–2026, Sentinel-2 L2A tiles 10UDA and 10UEA, acquired 22 August 2025, 17 January 2026 and 9 April 2026 via [Earth Search](https://earth-search.aws.element84.com/) and the Sentinel COGs public archive. True-colour images were cropped, reprojected and compressed.
+- Snow material channels derived from [Snow 01](https://polyhaven.com/a/snow_01), [Snow 02](https://polyhaven.com/a/snow_02) and [Snow Field Aerial](https://polyhaven.com/a/snow_field_aerial) by Poly Haven, CC0. The red and green channels contain normal components and blue stores diffuse intensity.
+- Visual references include the [Mountain Star site plan and photographs](https://whistlerskiinskiout.com/location-townhomes/mountainstar/), [Painted Cliff](https://whistlerskiinskiout.com/location-townhomes/painted-cliff/), [Lift Blog](https://liftblog.com/whistler-blackcomb-bc/) and [Tourism Whistler's trail guides](https://www.whistler.com/blog/post/whistler-green-ski-runs/). Reference photographs are not packaged in the app.
+- [Three.js license](public/THREE-LICENSE.txt). Unofficial simulation, unaffiliated with the resort.
+

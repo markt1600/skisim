@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <link rel="icon" href="data:," />
+    <title>SkiSim · Whistler Blackcomb</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="loading">Loading Whistler Blackcomb…</div>
+    <div id="shade"></div>
+    <header>
+      <div class="brand">
+        <svg width="43" height="34" viewBox="0 0 48 36">
+          <path
+            fill="currentColor"
+            d="M0 32 18 3l6 10-4 6-2-4-10 17zm13 0L31 3l17 29H24l4-6h9l-6-11-10 17z"
+          /></svg
+        >SKISIM
+      </div>
+      <div class="tools">
+        <button id="audio" title="Enable sound"></button
+        ><button id="camera" title="Switch camera (C)"></button
+        ><button id="settings" title="Conditions and controls"></button
+        ><button id="full" title="Full screen"></button>
+      </div>
+    </header>
+    <button id="route">
+      <small id="mountain"></small
+      ><strong
+        ><i id="rating"></i><span id="title"></span
+        ><span id="down"></span></strong
+      ><span id="detail"></span>
+    </button>
+    <div id="notice"></div>
+    <footer>
+      <section id="telemetry">
+        <div class="speed"><span id="speed">0</span><small>KM/H</small></div>
+        <div class="stats">
+          <span><small>ELEVATION</small><b id="alt"></b> m</span
+          ><span><small>VERTICAL</small><b id="drop"></b> m</span>
+        </div>
+      </section>
+      <div id="deck">
+        <div class="bar">
+          <button id="play" title="Pause or resume (Space)"></button>
+          <div class="switch">
+            <button id="auto">Auto</button><button id="manual">Manual</button>
+          </div>
+          <button id="reset" title="Restart (R)"></button>
+        </div>
+        <div id="hint"></div>
+      </div>
+      <button id="map" title="Open trail map">
+        <canvas width="380" height="380" id="mini"></canvas>
+      </button>
+    </footer>
+    <div id="touch">
+      <button data-key="ArrowLeft">←</button
+      ><button data-key="ArrowDown">Brake</button
+      ><button data-key="ArrowUp">Tuck</button
+      ><button data-key="ArrowRight">→</button>
+    </div>
+    <div id="timeline">
+      <input
+        type="range"
+        aria-label="Run position"
+        min="0"
+        max="1000"
+        value="0"
+        id="scrub"
+      />
+    </div>
+    <dialog id="panel">
+      <button class="close" aria-label="Close">×</button>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

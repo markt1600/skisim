@@ -1,0 +1,611 @@
+import {
+  mobile,
+  compact,
+  surfaceFor,
+  H,
+  V,
+  clamp,
+  mix,
+  camera,
+  render,
+  imagery,
+  uniforms,
+  gap,
+} from "./mountain";
+import { runs, star, distance, nearest } from "./routes";
+import { moveLifts, lifts, rideRoute } from "./lifts";
+import {
+  corridors,
+  neighborhood,
+  forest,
+  markers,
+  collision,
+  refresh,
+} from "./objects";
+import { view } from "./skier";
+import { sound, toggle, enabled, impact } from "./sound";
+const $ = (id) => document.getElementById(id);
+const icons = {
+  audio: "M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6",
+  on: "M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14",
+  camera: "M3 6h4l2-3h6l2 3h4v14H3z M16 13a4 4 0 1 0-8 0 4 4 0 1 0 8 0",
+  settings:
+    "M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2M7 4h4v4H7zM15 10h4v4h-4zM13 16h4v4h-4z",
+  full: "M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",
+  reset: "M4 4v6h6 M4 10a8.5 8.5 0 1 1 1 7",
+  play: "M7 5v14l12-7z",
+  pause: "M8 5v14m8-14v14",
+  down: "M5 9l7 7 7-7",
+};
+function icon(id, n = id) {
+  $(id).innerHTML =
+    '<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="' +
+    (n === "pause" ? 3 : 1.85) +
+    '" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    icons[n] +
+    '"/></svg>';
+}
+for (let id of ["audio", "camera", "settings", "full", "reset", "down"])
+  icon(id);
+let snow = "natural";
+let r,
+  pos,
+  dir,
+  d = 0,
+  speed = 0,
+  lean = 0,
+  fall = 0,
+  t = 0,
+  paused = false,
+  auto = true,
+  chase = false,
+  reset = true,
+  remove,
+  done = false,
+  heading = 0,
+  strain = 0,
+  safe = 0,
+  pace = 1,
+  timeScale = 1,
+  lookX = 0,
+  lookY = 0,
+  drag,
+  frame = 0,
+  keys = {},
+  last = performance.now(),
+  lastMap = -1;
+const panel = $("panel"),
+  content = $("content");
+function sync() {
+  icon("play", paused ? "play" : "pause");
+  $("auto").classList.toggle("active", auto);
+  $("manual").classList.toggle("active", !auto);
+  document.body.classList.toggle("manual", !auto);
+  $("manual").style.display = r.line ? "none" : "";
+  $("auto").textContent = r.line ? "Riding" : "Auto";
+  $("hint").textContent = r.line
+    ? "Drag to look around  ·  Double-click to centre"
+    : auto
+      ? mobile
+        ? "Tap the trail name to change runs"
+        : "Choose a run above  ·  Drag to look around"
+      : mobile
+        ? "Hold arrows to carve  ·  Drag to look around"
+        : "← →  Carve     ↑  Tuck     ↓  Brake";
+}
+function seek(a) {
+  d = clamp(a, 0, r.len);
+  pos = r.at(d);
+  dir = r.dir(d);
+  heading = Math.atan2(dir.x, -dir.z);
+  safe = d;
+  fall = strain = lean = 0;
+  done = false;
+  reset = true;
+  lookX = lookY = 0;
+  speed = r.line ? r.line.speed : r.star && d < r.walk ? 1.8 : 5;
+  $("notice").textContent = "";
+  refresh();
+}
+function start(route) {
+  panel.close();
+  remove?.();
+  r = route;
+  auto = true;
+  paused = false;
+  timeScale = 1;
+  seek(0);
+  surfaceFor(r, snow);
+  remove = r.line ? null : markers(r);
+  $("mountain").textContent =
+    r.m.toUpperCase() + (r.line ? "" : " MOUNTAIN  ·  BC");
+  $("title").textContent = r.name;
+  $("rating").className = "difficulty d" + r.d;
+  $("rating").hidden = !!r.line;
+  $("rating").style.display = r.line ? "none" : "inline-block";
+  sync();
+}
+function mode(a) {
+  if (r.line || done) return;
+  if (a && !auto) {
+    let v = speed;
+    seek(nearest(pos, r));
+    speed = v;
+  }
+  auto = a;
+  heading = Math.atan2(dir.x, -dir.z);
+  sync();
+}
+function pause() {
+  if (done) {
+    seek(0);
+    paused = false;
+  } else paused = !paused;
+  sync();
+}
+function enable() {
+  toggle();
+  icon("audio", enabled ? "on" : "audio");
+  $("audio").title = enabled ? "Mute sound" : "Enable sound";
+}
+$("audio").onclick = enable;
+$("play").onclick = pause;
+$("manual").onclick = () => mode(false);
+$("auto").onclick = () => mode(true);
+$("reset").onclick = () => start(r);
+$("camera").onclick = () => {
+  chase = !chase;
+  lookX = lookY = 0;
+  reset = true;
+};
+$("full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen?.();
+if (!document.fullscreenEnabled) $("full").hidden = true;
+$("scrub").oninput = (e) => seek((e.target.value * r.len) / 1000);
+addEventListener("keydown", (e) => {
+  if (panel.open || e.repeat) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    pause();
+    return;
+  }
+  if (e.code === "KeyR") start(r);
+  if (e.code === "KeyC") $("camera").click();
+  if (e.code === "KeyM") enable();
+  if (e.code === "KeyA") mode(!auto);
+  if (e.code.startsWith("Arrow")) {
+    e.preventDefault();
+    if (auto && !r.line) mode(false);
+  }
+  keys[e.code] = true;
+});
+addEventListener("keyup", (e) => (keys[e.code] = false));
+addEventListener("blur", () => {
+  keys = {};
+  drag = null;
+});
+for (let b of document.querySelectorAll("[data-key]")) {
+  b.onpointerdown = (e) => {
+    b.setPointerCapture(e.pointerId);
+    keys[b.dataset.key] = true;
+  };
+  b.onlostpointercapture = () => (keys[b.dataset.key] = false);
+}
+addEventListener("pointerdown", (e) => {
+  if (!e.target.closest("button,input,dialog,select"))
+    drag = [e.clientX, e.clientY, lookX, lookY];
+});
+addEventListener("pointermove", (e) => {
+  if (drag) {
+    lookX = drag[2] + (e.clientX - drag[0]) * 0.005;
+    lookY = clamp(drag[3] + (e.clientY - drag[1]) * 0.004, -1.1, 1.1);
+  }
+});
+addEventListener("pointerup", () => (drag = null));
+addEventListener("pointercancel", () => (drag = null));
+addEventListener("dblclick", () => (lookX = lookY = 0));
+function dialog(html) {
+  content.innerHTML = html;
+  if (!panel.open) panel.showModal();
+  panel.scrollTop = 0;
+}
+document.querySelector(".close").onclick = () => panel.close();
+panel.onclick = (e) => {
+  if (e.target === panel) panel.close();
+};
+const label = (r) =>
+  r.near
+    ? "Nearby substitute"
+    : r.star
+      ? "Estimated access"
+      : r.approx
+        ? "Estimated section"
+        : "Mapped line";
+function picker(tab = "all") {
+  dialog(
+    '<h2>Explore the mountain</h2><input id="find" type="search" placeholder="Search runs and lifts" aria-label="Search runs and lifts"><div class="filters"><select id="zone" aria-label="Mountain"><option value="all">Both mountains</option><option>Whistler</option><option>Blackcomb</option><option value="lift">Lift rides</option></select><select id="level" aria-label="Difficulty"><option value="">All levels</option><option value="1">Green</option><option value="2">Blue</option><option value="3">Black</option><option value="4">Double black</option><option value="5">Parks</option></select></div><p id="count"></p><div id="list"></div>',
+  );
+  $("zone").value = tab;
+  function list() {
+    let zone = $("zone").value,
+      q = $("find").value.toLowerCase(),
+      level = $("level").value;
+    let options = runs
+      .filter((a) => !level || a.d == level)
+      .filter((a) => zone === "all" || a.m === zone);
+    let rides = lifts.flatMap((l) => [
+      rideRoute(l, false),
+      ...(l.peak ? [rideRoute(l, true)] : []),
+    ]);
+    if (!level && (zone === "lift" || zone === "all"))
+      options = [
+        ...options.slice(0, 2),
+        ...rides.filter((a) => a.line.peak),
+        ...options.slice(2),
+        ...rides.filter((a) => !a.line.peak),
+      ];
+    options = options.filter((a) =>
+      (a.name + " " + a.m + " " + (a.area || ""))
+        .toLowerCase()
+        .replace("2", "to")
+        .includes(q.replace("2", "to")),
+    );
+    $("count").textContent =
+      options.length + " choices · Select to start automatically";
+    $("list").replaceChildren();
+    for (let a of options) {
+      let b = document.createElement("button");
+      b.className = "row";
+      b.innerHTML =
+        '<i class="difficulty d' +
+        (a.d || 5) +
+        '"></i><span>' +
+        a.name +
+        "<em>" +
+        a.m +
+        " · " +
+        (a.line ? "Ride" : label(a)) +
+        "</em></span>" +
+        distance(a.len);
+      b.onclick = () => start(a);
+      $("list").append(b);
+    }
+    $("list").scrollTop = 0;
+  }
+  for (let id of ["zone", "level", "find"]) $(id).oninput = list;
+  list();
+}
+$("route").onclick = () => picker();
+function map(c, big = false, index = 0) {
+  let w = c.width,
+    ctx = c.getContext("2d"),
+    scale = big ? w / 11000 : w / (r.line ? 3000 : 1050),
+    x = big ? 850 : pos.x,
+    z = big ? 50 : pos.z;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#1a3047";
+  ctx.fillRect(0, 0, w, w);
+  ctx.translate(w / 2, w / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -z);
+  ctx.globalAlpha = big ? 0.88 : 0.55;
+  ctx.drawImage(imagery[index], -8005, -8005, 16010, 16010);
+  ctx.globalAlpha = 1;
+  function stroke(p, color, width) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width / scale;
+    ctx.beginPath();
+    for (let [a, b] of p) ctx.lineTo(a, b);
+    ctx.stroke();
+  }
+  for (let a of runs) stroke(a.p, "#edf8ff80", big ? 1.2 : 2);
+  for (let l of lifts) {
+    let a = l.at(0),
+      b = l.at(l.len);
+    stroke(
+      [
+        [a.x, a.z],
+        [b.x, b.z],
+      ],
+      "#162538af",
+      big ? 2 : 3,
+    );
+  }
+  stroke(r.p, "#062039", big ? 9 : 12);
+  stroke(r.p, "#53e5ff", big ? 5 : 7);
+  ctx.translate(pos.x, pos.z);
+  ctx.rotate(Math.atan2(dir.x, -dir.z));
+  ctx.scale(1 / scale, 1 / scale);
+  ctx.beginPath();
+  ctx.moveTo(0, -23);
+  ctx.lineTo(16, 16);
+  ctx.lineTo(0, 10);
+  ctx.lineTo(-16, 16);
+  ctx.closePath();
+  ctx.fillStyle = "#fff";
+  ctx.strokeStyle = "#152a44";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.fill();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "white";
+  ctx.font = "bold 25px Arial";
+  ctx.fillText("N", w / 2 - 9, 35);
+}
+$("map").onclick = () => {
+  dialog(
+    '<h2>Whistler Blackcomb</h2><select id="season"><option>January 2026 · Winter</option><option>August 2025 · Summer</option><option>April 2026 · Spring</option></select><canvas id="big" width="1000" height="1000"></canvas><p>' +
+      r.name +
+      " · " +
+      (r.line ? "Lift" : label(r)) +
+      " · " +
+      distance(r.len) +
+      '<br>Modified Copernicus Sentinel-2 imagery. Simulation only.</p><button class="primary" id="choose">Choose a run or lift</button>',
+  );
+  $("season").onchange = () => map($("big"), true, $("season").selectedIndex);
+  $("season").onchange();
+  $("choose").onclick = () => picker();
+};
+$("settings").onclick = () => {
+  dialog(
+    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option></select></label><label>Snow surface<select id="snow"><option value="natural">By trail difficulty</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
+  );
+  $("weather").selectedIndex = uniforms.warm.value
+    ? 1
+    : uniforms.storm.value
+      ? 2
+      : 0;
+  $("weather").onchange = (e) => {
+    uniforms.warm.value = +(e.target.selectedIndex === 1);
+    uniforms.storm.value = +(e.target.selectedIndex === 2);
+  };
+  $("snow").value = snow;
+  $("snow").onchange = (e) => {
+    snow = e.target.value;
+    surfaceFor(r, snow);
+    reset = true;
+  };
+  $("display").selectedIndex = +mobile;
+  $("display").onchange = (e) => {
+    compact(!!e.target.selectedIndex);
+    refresh();
+    reset = true;
+    sync();
+  };
+  $("pace").value = pace;
+  $("pace").onchange = (e) => (pace = +e.target.value);
+  $("rate").value = timeScale;
+  $("rate").onchange = (e) => (timeScale = +e.target.value);
+  $("lift").onclick = () => picker("lift");
+};
+function finish() {
+  paused = done = true;
+  speed = 0;
+  sync();
+  let choices = r.line
+    ? runs
+        .filter((a) => !a.near && !a.star)
+        .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
+        .slice(0, 4)
+    : lifts
+        .map((l) =>
+          rideRoute(
+            l,
+            l.peak && l.at(l.len).distanceTo(pos) < l.at(0).distanceTo(pos),
+          ),
+        )
+        .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
+        .slice(0, 3);
+  dialog(
+    "<h2>" +
+      (r.line ? "Arrived" : "Run complete") +
+      "</h2><p>" +
+      r.name +
+      " · " +
+      distance(r.len) +
+      "</p><h3>" +
+      (r.line ? "Nearby runs" : "Nearby lifts") +
+      '</h3><div id="next"></div><button class="primary" id="again">Replay</button><button class="row" id="more">Explore all runs and lifts</button>',
+  );
+  for (let a of choices) {
+    let b = document.createElement("button");
+    b.className = "row";
+    b.textContent =
+      a.name + " · " + distance(a.at(0).distanceTo(pos)) + " away";
+    b.onclick = () => start(a);
+    $("next").append(b);
+  }
+  $("again").onclick = () => start(r);
+  $("more").onclick = () => picker();
+}
+function step(dt) {
+  t += dt;
+  if (fall > 0) {
+    fall -= dt;
+    if (fall <= 0) {
+      seek(safe);
+      speed = 1.5;
+    }
+    return;
+  }
+  if (r.line) {
+    speed = r.line.speed;
+    d = Math.min(r.len, d + dt * speed);
+    pos = r.at(d);
+    dir = r.dir(d);
+  } else if (auto) {
+    let q = r.at(d),
+      future = r.at(d + 18),
+      slope = (q.y - future.y) / 18,
+      bend = r.dir(d).dot(r.dir(d + 19));
+    let walk = r.star && d < r.walk,
+      aim = walk
+        ? 1.85
+        : r.star && d < r.merge
+          ? 4.2
+          : pace *
+            (1 - 0.18 * uniforms.snowType.value) *
+            clamp(9 + slope * 22, 6, 22) *
+            clamp(0.45 + 0.55 * bend, 0.4, 1);
+    speed = mix(speed, aim, 1 - Math.exp(-dt * (walk ? 4 : 1.1)));
+    d = Math.min(r.len, d + (speed * dt) / Math.hypot(1, slope));
+    pos = r.at(d);
+    let v = r.dir(d),
+      phase = d * 0.082;
+    let carve =
+      (walk ? 0 : Math.min(2.2, r.width(d) * 0.14)) *
+      Math.sin(phase) *
+      clamp((r.len - d) / 12);
+    pos.x -= v.z * carve;
+    pos.z += v.x * carve;
+    pos.y = H(pos.x, pos.z);
+    dir = r
+      .at(d + Math.max(4, speed * 0.9))
+      .sub(pos)
+      .setY(0)
+      .normalize();
+    if (dir.length() < 0.5) dir = v;
+    lean = mix(
+      lean,
+      walk
+        ? 0
+        : clamp(
+            -0.39 * Math.sin(phase) + (v.x * dir.z - v.z * dir.x) * 2,
+            -1,
+            1,
+          ),
+      dt * 4,
+    );
+  } else {
+    let turn = +!!keys.ArrowRight - +!!keys.ArrowLeft,
+      brake = keys.ArrowDown,
+      tuck = keys.ArrowUp;
+    lean = mix(lean, turn, dt * 5);
+    heading += lean * dt * clamp(25 / (speed + 5), 0.62, 1.92);
+    dir = V(Math.sin(heading), 0, -Math.cos(heading));
+    let slope = (pos.y - H(pos.x + 3 * dir.x, pos.z + 3 * dir.z)) / 3;
+    speed = clamp(
+      speed +
+        dt *
+          ((9.81 * slope) / Math.hypot(1, slope) +
+            (tuck ? 2.4 : 0.35) -
+            (brake ? 11 : 0) -
+            Math.abs(lean) * 1.6 -
+            speed *
+              speed *
+              ((tuck ? 0.003 : 0.006) + uniforms.snowType.value * 0.003)),
+      0,
+      40,
+    );
+    pos.addScaledVector(dir, (speed * dt) / Math.hypot(1, slope));
+    pos.y = H(pos.x, pos.z);
+    strain = Math.max(
+      0,
+      strain + dt * (speed > 18 && Math.abs(lean) > 0.88 ? 1 : -2),
+    );
+    if (
+      (speed > 1 && collision(pos.x, pos.z)) ||
+      strain > 0.95 ||
+      Math.max(Math.abs(pos.x), Math.abs(pos.z)) > 7750
+    ) {
+      fall = 2.1;
+      speed = 0;
+      impact();
+      $("notice").textContent = "Wipeout · Getting back up…";
+      return;
+    }
+    if (frame % 8 === 0) d = nearest(pos, r);
+    if (gap(pos.x, pos.z) < 10) safe = d;
+    if (pos.distanceTo(r.at(r.len)) > 10) return;
+  }
+  if (d >= r.len - 0.2 || !auto) finish();
+}
+function animate(now) {
+  let dt = clamp((now - last) / 1000, 0.001, 0.09);
+  last = now;
+  frame++;
+  let freeze = paused || panel.open || document.hidden;
+  if (!freeze) {
+    let u = dt * timeScale;
+    while (u > 0 && !done) {
+      step(Math.min(u, 0.025));
+      u -= 0.025;
+    }
+  }
+  if (!drag && !r.line && !freeze) {
+    lookX *= Math.exp(-dt * 2.8);
+    lookY *= Math.exp(-dt * 2.8);
+  }
+  if (r.line) {
+    lookX += dt * (+!!keys.ArrowLeft - +!!keys.ArrowRight);
+    lookY = clamp(lookY + dt * (+!!keys.ArrowUp - +!!keys.ArrowDown), -1, 1);
+  }
+  let walk = r.star && d < r.walk;
+  if (!freeze || reset || drag || lookX || lookY || frame % 6 === 0) {
+    uniforms.skier.value.set(pos.x, r.line ? 99999 : pos.z);
+    forest(pos.x, pos.z, r);
+    moveLifts(t, r, d);
+    view({
+      pos,
+      dir,
+      dt,
+      lean,
+      t,
+      speed,
+      lookX,
+      lookY,
+      fall: clamp(Math.min((2.1 - fall) * 3, fall * 3)),
+      chase,
+      ride: r.line,
+      walk,
+      reset,
+    });
+    render(t);
+    reset = false;
+  }
+  sound(
+    t,
+    speed,
+    lean,
+    gap(pos.x, pos.z) > 15 ? 1 : 0.1 + 0.8 * uniforms.snowType.value,
+    r.line,
+    walk,
+    freeze,
+  );
+  if (frame % 5 === 1 || done || reset) {
+    $("speed").textContent = Math.round(speed * 3.6);
+    $("alt").textContent = Math.round(pos.y).toLocaleString("en-US");
+    $("drop").textContent = Math.round(
+      Math.abs(r.at(0).y - pos.y),
+    ).toLocaleString("en-US");
+    $("scrub").value = (d / r.len) * 1000;
+    $("detail").textContent =
+      (r.star
+        ? walk
+          ? "Walk to Painted Cliff Road"
+          : d < r.merge
+            ? "Ski-out trail"
+            : "Lower Merlin’s"
+        : r.line
+          ? "Lift ride"
+          : r.near
+            ? "Nearby substitute"
+            : r.approx
+              ? "Estimated section"
+              : ["", "Easy", "Intermediate", "Advanced", "Expert", "Park"][
+                  r.d
+                ]) +
+      "  ·  " +
+      distance(r.len - d) +
+      " remaining";
+    map($("mini"));
+  }
+  requestAnimationFrame(animate);
+}
+corridors.push(...lifts);
+neighborhood(star);
+start(runs.find((a) => a.name === "Peak to Creek Lower"));
+$("loading").remove();
+requestAnimationFrame(animate);

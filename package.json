@@ -1,0 +1,31 @@
+{
+  "name": "skisim",
+  "version": "1.0.0",
+  "description": "Whistler Blackcomb ski and lift simulator",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "node test.mjs",
+    "offline": "npm run build && node offline.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/markt1600/skisim.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/markt1600/skisim/issues"
+  },
+  "homepage": "https://github.com/markt1600/skisim#readme",
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^7.3.8"
+  },
+  "private": true
+}
