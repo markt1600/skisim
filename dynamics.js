@@ -156,6 +156,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
       ? 4.4
       : pace *
         (r.style?.pace ?? 1) *
+        (r.style?.local?.(d + look, 0) ?? 1) *
         clamp(14 + grade * 10, 10, 19) *
         (1 - 0.55 * Math.sqrt(bend)) *
         (1 - 0.14 * depth);

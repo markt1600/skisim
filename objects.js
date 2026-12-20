@@ -1,6 +1,6 @@
 import { features, disposeFeature } from "./features";
 import { nearFir, resetFirs } from "./fir";
-import { homes as plots } from "./village";
+import { homes as plots, insideBuilding } from "./village";
 import * as T from "three";
 import {
   mobile,
@@ -108,7 +108,11 @@ export function forest(x, z, r) {
   tx = x;
   tz = z;
   trees = [];
-  const cover = canopyEvidence[r.name]?.[0];
+  // Expressway has distinct lines on both mountains. The source pair is Blackcomb's.
+  const cover =
+    r.name === "Expressway" && r.m === "Whistler"
+      ? undefined
+      : canopyEvidence[r.name]?.[0];
   resetFirs();
   for (const [a, b, height, style] of gardens)
     nearFir(a, H(a, b), b, height, b, style, Math.hypot(x - a, z - b), place);
@@ -140,7 +144,8 @@ export function forest(x, z, r) {
       if (
         h > 1980 ||
         rnd > Math.min(1, probability) * clamp((1980 - h) / 210) ||
-        (!glade && d < 6 + hash(j + 42, i) * 5)
+        (!glade && d < 6 + hash(j + 42, i) * 5) ||
+        insideBuilding(a, b)
       )
         continue;
       if (
@@ -366,6 +371,7 @@ function townhouse(variant) {
 }
 let accessRoute;
 const gardens = [];
+const homeRidges = await (await fetch("/home-ridges.json")).json();
 const homes = [0, 1, 2].map(townhouse);
 for (const h of homes) {
   h.frustumCulled = true;
@@ -378,32 +384,54 @@ export function neighborhood(r) {
     h.count = 0;
     h.boundingSphere = null;
   }
-  for (let [cx, cz, angle, n, w, l] of plots) {
+  for (let [row, [cx, cz, angle, n, w, l]] of plots.entries()) {
     let yaw = angle + Math.PI;
     for (let j = 0; j < n; j++) {
       let offset = ((j - (n - 1) * 0.5) * l) / n;
       let x = cx + Math.cos(yaw) * offset,
         z = cz - Math.sin(yaw) * offset;
       const h = homes[(j + Math.floor(Math.abs(cx))) % 3];
-      const base = H(x + Math.sin(yaw) * 5, z + Math.cos(yaw) * 5);
-      place(h, x, base + 0.23, z, yaw, l / n / 7.65);
+      const [ridge, depth] = homeRidges[row][j];
+      let half = depth * 0.5;
+      // Protect the walk and ski corridor where a mapped outline overhangs it.
+      for (const side of [-1, 1])
+        for (const along of [-0.44, 0, 0.44]) {
+          const a = x + ((along * l) / n) * Math.cos(yaw),
+            b = z - ((along * l) / n) * Math.sin(yaw);
+          while (
+            half > 4.5 &&
+            r.clear(
+              a + Math.sin(yaw) * half * side,
+              b + Math.cos(yaw) * half * side,
+            )
+          )
+            half -= 0.25;
+        }
+      const base = H(x + Math.sin(yaw) * half, z + Math.cos(yaw) * half);
+      const sy = clamp((H(x, z) + ridge - base) / 8.4, 0.9, 1.34);
+      dummy.position.set(x, base + 0.23, z);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(l / n / 7.65, sy, half / 4.5);
+      dummy.updateMatrix();
+      h.setMatrixAt(h.count++, dummy.matrix);
+      h.instanceMatrix.needsUpdate = true;
       roofs.push([
         x,
         z,
-        base + 6.66,
+        base + 7.3 * sy,
         [
           [-1, -1],
           [-1, 1],
           [1, 1],
           [1, -1],
         ].map(([a, b]) => [
-          x + ((a * l) / n) * 0.51 * Math.cos(yaw) + b * 5 * Math.sin(yaw),
-          z - ((a * l) / n) * 0.51 * Math.sin(yaw) + b * 5 * Math.cos(yaw),
+          x + ((a * l) / n) * 0.51 * Math.cos(yaw) + b * half * Math.sin(yaw),
+          z - ((a * l) / n) * 0.51 * Math.sin(yaw) + b * half * Math.cos(yaw),
         ]),
       ]);
       for (let k = 0; k < 3; k++) {
         const dx = ((3.18 + k * 0.33) * l) / n / 7.65,
-          dz = 5.4 + k * 0.48;
+          dz = half + 0.94 + k * 0.48;
         const a = x + Math.cos(yaw) * dx + Math.sin(yaw) * dz,
           b = z - Math.sin(yaw) * dx + Math.cos(yaw) * dz;
         if (Math.abs(r.surface(a, b)[0]) > 3.1)

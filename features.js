@@ -1,18 +1,14 @@
 import * as T from "three";
-import { V, H } from "./mountain";
+import { H, cliff } from "./mountain";
 
 // The same world-space material is used along the length of each cliff.
 // Mesh positions are estimates from terrain type, not surveyed outlines.
-const cliff = await new T.TextureLoader().loadAsync("/cliff.jpg");
-cliff.wrapS = cliff.wrapT = T.RepeatWrapping;
-cliff.colorSpace = T.SRGBColorSpace;
-cliff.anisotropy = 4;
 function outcrop(group, r, side, from, to, scale, setback) {
   const pos = [],
     uv = [],
     index = [],
     color = [];
-  const count = Math.ceil((to - from) / 1.65);
+  const count = Math.ceil((to - from) / 0.92);
   for (let i = 0; i <= count; i++) {
     const t = i / count,
       d = from + (to - from) * t,
@@ -23,9 +19,13 @@ function outcrop(group, r, side, from, to, scale, setback) {
       setback +
       Math.sin(d * 0.29) * 0.85 +
       Math.sin(d * 0.092) * 1.4;
+    // Anchor the ridge against the measured cross-slope. Fine fractures
+    // and the snow lip are visual estimates below the resolution of the DEM.
+    const at = (w) => H(p.x - axis.z * side * w, p.z + axis.x * side * w);
+    const rise = Math.max(0, at(edge + 13) - at(edge));
     const height =
-      scale *
-      (0.72 + 0.18 * Math.sin(d * 0.36) + 0.1 * Math.sin(d * 0.89)) *
+      (0.78 * scale + Math.min(scale * 0.43, rise * 0.63)) *
+      (0.83 + 0.12 * Math.sin(d * 0.16) + 0.07 * Math.sin(d * 0.89)) *
       Math.min(1, Math.sin(t * Math.PI) * 4);
     for (let j = 0; j <= 12; j++) {
       const f = j <= 8 ? j / 8 : (12 - j) / 4;
@@ -34,10 +34,16 @@ function outcrop(group, r, side, from, to, scale, setback) {
         Math.sin(d * 1.64 + f * 14) * 0.25;
       const offset =
         side *
-        (edge + (j <= 8 ? f * 0.37 : 0.37 + (1 - f) * 0.89) * scale + layer);
+        (edge +
+          0.23 * Math.floor(f * 5) +
+          0.28 * Math.sin(d * 0.19 + Math.floor(f * 5)) +
+          (j <= 8 ? f * 0.16 : 0.16 + (1 - f) * 0.89) * scale +
+          layer);
       const x = p.x - axis.z * offset,
         z = p.z + axis.x * offset;
-      const y = H(x, z) + height * f - 1.4 * (1 - f) + layer * 0.49;
+      const bedding =
+        Math.floor(f * 6) * 0.09 + Math.sin(d * 0.63 + f * 5) * 0.12;
+      const y = H(x, z) + height * f - 1.4 * (1 - f) + layer * 0.49 + bedding;
       pos.push(x, y, z);
       uv.push(d / 9 + 0.07 * f, y / 9);
       const a = 0.7 + layer * 0.19 + 0.1 * Math.cos(2 * y);
@@ -82,22 +88,45 @@ function outcrop(group, r, side, from, to, scale, setback) {
   group.add(new T.Mesh(geo, mat));
 }
 export function features(group, r) {
-  if (
-    r.name === "Pakalolo" ||
-    r.name === "Saudan Couloir" ||
-    r.name === "Quasar"
-  ) {
-    outcrop(group, r, -1, r.len * 0.05, r.len * 0.52, 12, 3.6);
-    outcrop(group, r, 1, r.len * 0.1, r.len * 0.63, 9, 4.3);
+  // H7yVrSIiB9Y at 22s, kP0yGCcicfA at 6s and oQbIoz5rSk8 at 206s.
+  // Retain only the short paired gates that the footage shows.
+  if (r.name === "Pakalolo" || r.name === "Quasar") {
+    const start = r.name === "Pakalolo" ? 8 : 24;
+    const length = r.name === "Pakalolo" ? 78 : 54;
+    outcrop(group, r, -1, start, start + length, 10.6, 2.1);
+    outcrop(group, r, 1, start + 5, start + length * 0.84, 9.7, 2.5);
   }
-  if (
-    r.name === "Lakeside Bowl" ||
-    r.name === "The Saddle" ||
-    r.name === "Secret Bowl"
-  )
-    outcrop(group, r, -1, 8, r.len * 0.49, 21, 10);
-  if (r.name === "Sunset Boulevard")
-    outcrop(group, r, 1, 0.28 * r.len, 0.34 * r.len, 4.6, 3);
+  if (!r.surface || r.near || r.approx || r.star || r.line) return;
+  // Follow the steepest continuous uphill banks beside mapped lines.
+  // Break the outcrop where the slope recedes or the route turns sharply.
+  for (const side of [-1, 1]) {
+    let start = null,
+      peak = 0,
+      previous;
+    for (let d = 0; d <= r.len + 8; d += 8) {
+      const p = r.at(d),
+        v = r.dir(d),
+        w = r.width(d) + 5;
+      const sample = (t) => H(p.x - side * v.z * t, p.z + side * v.x * t);
+      const rise = sample(w + 16) - sample(w);
+      const active =
+        d < r.len &&
+        p.y > 1550 &&
+        rise > 9.6 &&
+        (!previous || v.dot(previous) > 0.95);
+      if (active) {
+        start ??= d;
+        peak = Math.max(peak, rise);
+      }
+      if (start !== null && (!active || d - start >= 80)) {
+        if (d - start >= 24)
+          outcrop(group, r, side, start, d - 2, Math.min(6.2, peak * 0.31), 5);
+        start = null;
+        peak = 0;
+      }
+      previous = v;
+    }
+  }
 }
 export function disposeFeature(m) {
   if (m.material?.map !== cliff) m.material?.map?.dispose();

@@ -3,6 +3,23 @@ import { createServer } from "vite";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const recordings = JSON.parse(readFileSync("public/footage.json", "utf8"));
+const buildings = JSON.parse(readFileSync("public/buildings.json", "utf8"));
+const fitted = JSON.parse(readFileSync("public/roof-meshes.json", "utf8"));
+for (const [id, [height, xyz, faces, edges]] of Object.entries(fitted)) {
+  assert(
+    buildings[id] &&
+      height >= 3 &&
+      xyz.length % 3 === 0 &&
+      faces.length % 3 === 0 &&
+      edges.length % 2 === 0,
+  );
+  assert(xyz.every(Number.isFinite));
+  assert(
+    [...faces, ...edges].every(
+      (i) => Number.isInteger(i) && i >= 0 && i < xyz.length / 3,
+    ),
+  );
+}
 const vision = JSON.parse(readFileSync("public/vision.json", "utf8"));
 const ids = new Set(recordings.flatMap((r) => r.clips.map((c) => c.id)));
 assert.deepEqual(new Set(Object.keys(vision)), ids);
@@ -170,13 +187,21 @@ try {
       gaps = [],
       height;
     for (let r of runs) {
+      if (
+        !r.style.type ||
+        r.style.type === "default" ||
+        !Number.isFinite(r.style.pace)
+      )
+        bad.push(r.name);
       for (let d = 0; d <= r.len; d += 3) {
         let q = r.at(d),
           v = r.dir(d);
         if (
           !Number.isFinite(q.y) ||
           v.length() < 0.9 ||
-          !Number.isFinite(r.width(d))
+          !Number.isFinite(r.width(d)) ||
+          (r.style.local &&
+            !(r.style.local(d, 0) > 0 && r.style.local(d, 1) > 0))
         ) {
           bad.push(r.name);
           break;

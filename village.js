@@ -2,6 +2,185 @@ import * as T from "three";
 import { scene, canvas, H, roofs } from "./mountain";
 export const homes = await (await fetch("/homes.json")).json();
 const buildings = await (await fetch("/buildings.json")).json();
+// Sparse two-metre occupancy map. The DSM includes both roofs and trees.
+const occupied = new Set();
+for (const [, , p] of buildings) {
+  const x = Math.floor(Math.min(...p.map((q) => q[0])) / 2) - 2;
+  const z = Math.floor(Math.min(...p.map((q) => q[1])) / 2) - 2;
+  const w = Math.ceil(Math.max(...p.map((q) => q[0])) / 2) - x + 3;
+  const h = Math.ceil(Math.max(...p.map((q) => q[1])) / 2) - z + 3;
+  const c = canvas(w, h);
+  c.beginPath();
+  for (const [a, b] of p) c.lineTo(a / 2 - x, b / 2 - z);
+  c.closePath();
+  c.fill();
+  c.lineWidth = 2.15;
+  c.stroke();
+  const pixels = c.getImageData(0, 0, w, h).data;
+  for (let i = 0; i < w * h; i++)
+    if (pixels[i * 4 + 3] > 48)
+      occupied.add(x + (i % w) + 16384 * (z + Math.floor(i / w)));
+}
+export const insideBuilding = (x, z) =>
+  occupied.has(Math.floor(x / 2) + 16384 * Math.floor(z / 2));
+const measured = await (await fetch("/roof-meshes.json")).json();
+const fascia = [],
+  claddingUV = [],
+  cornice = [];
+function fittedRoof(data, x, y, z) {
+  const [, vertices, faces, edges] = data;
+  const point = (i) => [
+    x + vertices[3 * i] / 10,
+    y + vertices[3 * i + 1] / 10 + 0.25,
+    z + vertices[3 * i + 2] / 10,
+  ];
+  for (const i of faces) tops.push(...point(i));
+  for (let k = 0; k < edges.length; k += 2) {
+    const a = point(edges[k]),
+      b = point(edges[k + 1]);
+    const c = [a[0], a[1] - 0.22, a[2]],
+      d = [b[0], b[1] - 0.22, b[2]];
+    const low = [a[0], y - 0.04, a[2]],
+      high = [b[0], y - 0.04, b[2]];
+    fascia.push(...low, ...high, ...d, ...low, ...d, ...c);
+    const u = Math.hypot(a[0] - b[0], a[2] - b[2]) / 2.5;
+    claddingUV.push(
+      0,
+      0,
+      u,
+      0,
+      u,
+      (d[1] - y) / 3,
+      0,
+      0,
+      u,
+      (d[1] - y) / 3,
+      0,
+      (c[1] - y) / 3,
+    );
+    cornice.push(...c, ...d, ...b, ...c, ...b, ...a);
+  }
+}
+// Projecting balconies, stone piers and snow caps are estimated from exteriors.
+// Encode the dimensions in local facade coordinates, then batch by building.
+const lodgings = {
+  "Woodrun Lodge": [0, 0x55545a, 0x7193a3, 1.31, 1],
+  "The Aspens": [1, 0x58382b, 0x443731, 1.54, 2],
+  "Coast Blackcomb Suites": [3, 0x6a5143, 0x523d36, 1.05, 2],
+  "First Tracks Lodge": [2, 0x633e28, 0x443432, 1.64, 2],
+  "The Legends": [1, 0x82492c, 0x46332d, 1.43, 1],
+  "Greystone Lodge": [3, 0x66564b, 0x423d37, 1.18, 2],
+  "Glacier Lodge": [0, 0x503a32, 0x383435, 1.22, 2],
+};
+const unit = new T.BoxGeometry(),
+  timberMaterial = new T.MeshStandardMaterial({ roughness: 0.81 });
+function lodgeDetails(p, alt, y, stories, config) {
+  const [, wood, rail, depth, stride] = config;
+  const sign =
+    Math.sign(T.ShapeUtils.area(p.map((q) => new T.Vector2(...q)))) || 1;
+  const pieces = [],
+    dummy = new T.Object3D();
+  for (let i = 0; i < p.length; i++) {
+    const [x, z] = p[i],
+      [u, v] = p[(i + 1) % p.length],
+      len = Math.hypot(u - x, v - z);
+    if (len < 3.35) continue;
+    const dx = (u - x) / len,
+      dz = (v - z) / len;
+    const part = (a, b, c, w, h, l, color) => {
+      dummy.position.set(
+        x + dx * a + sign * dz * c,
+        b,
+        z + dz * a - sign * dx * c,
+      );
+      dummy.rotation.y = -Math.atan2(dz, dx);
+      dummy.scale.set(w, h, l);
+      dummy.updateMatrix();
+      pieces.push([dummy.matrix.clone(), color]);
+    };
+    const n = Math.max(1, Math.round(len / 3.8)),
+      bay = len / n;
+    part(len / 2, y - 0.1, 0.28, len, 0.24, 0.65, wood);
+    part(len / 2, y + 0.065, 0.31, len + 0.08, 0.11, 0.72, 0xe0eaf6);
+    for (let j = 0; j < n; j += stride) {
+      const count = Math.min(stride, n - j),
+        a = bay * (j + count * 0.5),
+        w = bay * count - 0.38;
+      if (i % 3 === 0)
+        part(
+          j * bay + 0.12,
+          alt + (y - alt) * 0.45,
+          0.22,
+          0.5,
+          (y - alt) * 1.1,
+          0.52,
+          0x857d71,
+        );
+      for (let floor = 1; floor < stories; floor++) {
+        const b = alt + 0.6 + (floor * (y - alt - 0.6)) / stories;
+        part(a, b, 0.5 * depth, w, 0.19, depth, wood);
+        part(
+          a,
+          b + 0.119,
+          0.5 * depth,
+          w + 0.04,
+          0.055,
+          depth + 0.04,
+          0xd5dfed,
+        );
+        part(a, b + 1.03, depth - 0.05, w, 0.085, 0.095, rail);
+        part(a, b + 1.09, depth - 0.05, w, 0.039, 0.11, 0xf2f7ff);
+        for (const side of [-1, 1]) {
+          part(
+            a + side * (w / 2 - 0.05),
+            b + 1.03,
+            depth / 2,
+            0.09,
+            0.09,
+            depth,
+            rail,
+          );
+          part(
+            a + side * (w / 2 - 0.05),
+            b + 0.56,
+            depth - 0.05,
+            0.105,
+            1.03,
+            0.105,
+            wood,
+          );
+        }
+        if (config[2] === 0x7193a3)
+          part(a, b + 0.6, depth - 0.06, w - 0.15, 0.78, 0.04, rail);
+        else
+          for (let k = 1; k < Math.ceil(w / 0.33); k++)
+            part(
+              a - w / 2 + (k * w) / Math.ceil(w / 0.33),
+              b + 0.57,
+              depth - 0.05,
+              0.034,
+              0.88,
+              0.035,
+              rail,
+            );
+      }
+    }
+  }
+  if (!pieces.length) return;
+  const detail = new T.InstancedMesh(unit, timberMaterial, pieces.length);
+  pieces.forEach(([matrix, color], i) => {
+    detail.setMatrixAt(i, matrix);
+    detail.setColorAt(i, new T.Color(color));
+  });
+  detail.computeBoundingSphere();
+  const lod = new T.LOD();
+  lod.position.copy(detail.boundingSphere.center);
+  detail.position.copy(lod.position).multiplyScalar(-1);
+  lod.addLevel(detail, 0);
+  lod.addLevel(new T.Group(), 275);
+  scene.add(lod);
+}
+
 const facades = [];
 for (let style = 0; style < 4; style++) {
   const wall = canvas(256);
@@ -59,7 +238,7 @@ let tops = [],
   baseWall = [],
   baseUV = [];
 
-for (let [level, type, p, name = ""] of buildings) {
+for (let [id, [level, type, p, name = ""]] of buildings.entries()) {
   if (p.length < 3) continue;
   let x = 0,
     z = 0;
@@ -74,11 +253,13 @@ for (let [level, type, p, name = ""] of buildings) {
   const lodge = name === "Roundhouse Lodge" || name === "Rendezvous";
   const { positions, uv } =
     facades[
-      name === "Coast Blackcomb Suites"
-        ? 3
-        : lodge
-          ? 2
-          : Math.abs(Math.round(x + z)) % 4
+      lodgings[name]
+        ? lodgings[name][0]
+        : name === "Coast Blackcomb Suites"
+          ? 3
+          : lodge
+            ? 2
+            : Math.abs(Math.round(x + z)) % 4
     ];
   if (homes.some((b) => Math.hypot(b[6] - x, b[7] - z) < 1)) continue;
   let alt = H(x, z),
@@ -94,6 +275,13 @@ for (let [level, type, p, name = ""] of buildings) {
             (/hotel|apartment/.test(type) ? 5 : alt > 1200 ? 1 : 2),
     ),
     y = alt + 3.3 * stories;
+  const data = measured[id];
+  if (data) {
+    y = alt + data[0];
+    stories = Math.max(1, Math.round((data[0] - 0.6) / 3.18));
+    fittedRoof(data, x, y, z);
+  }
+  if (lodgings[name]) lodgeDetails(p, alt, y, stories, lodgings[name]);
   roofs.push([x, z, y, p]);
   for (let i = 0; i < p.length; i++) {
     let [a, b] = p[i],
@@ -142,11 +330,12 @@ for (let [level, type, p, name = ""] of buildings) {
     );
     baseUV.push(0, 0, n, 0, n, 2, 0, 0, n, 2, 0, 2);
   }
-  for (let tri of T.ShapeUtils.triangulateShape(
-    p.map((v) => new T.Vector2(...v)),
-    [],
-  ))
-    for (let i of tri) tops.push(p[i][0], y, p[i][1]);
+  if (!data)
+    for (let tri of T.ShapeUtils.triangulateShape(
+      p.map((v) => new T.Vector2(...v)),
+      [],
+    ))
+      for (let i of tri) tops.push(p[i][0], y, p[i][1]);
 }
 function mesh(data, mat, coords) {
   let g = new T.BufferGeometry();
@@ -154,13 +343,14 @@ function mesh(data, mat, coords) {
   if (coords) g.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
   g.computeVertexNormals();
   const material = new T.MeshLambertMaterial({ ...mat, side: T.DoubleSide });
-  if (coords && mat.map !== masonry)
+  if (coords && mat.map !== masonry && data !== fascia)
     material.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
     #include <map_fragment>
     vec2 pane=fract(vMapUv);
+    diffuseColor.rgb*=.68+.32*smoothstep(0.,.29,1.-pane.y);
     if(pane.x>.106&&pane.x<.89&&pane.y>.21&&pane.y<.83&&diffuseColor.b>diffuseColor.r){
      vec3 eye=normalize(vViewPosition);
      vec3 reflected=inverseTransformDirection(reflect(-eye,normalize(vNormal)),viewMatrix);
@@ -174,6 +364,29 @@ function mesh(data, mat, coords) {
 }
 for (let { positions, uv, tex } of facades) mesh(positions, { map: tex }, uv);
 mesh(tops, { color: 0xe0edff });
+const siding = canvas(256);
+for (let i = 0; i < 16; i++) {
+  const tone = Math.round(96 + rand() * 30);
+  siding.fillStyle =
+    "rgb(" + tone + "," + (tone - 24) + "," + (tone - 41) + ")";
+  siding.fillRect(i * 16, 0, 16, 256);
+  siding.fillStyle = "#372d26";
+  siding.fillRect(i * 16, 0, 2, 256);
+  for (let k = 0; k < 17; k++) {
+    siding.fillStyle = k % 2 ? "#ffcf9217" : "#261f1a21";
+    siding.fillRect(
+      i * 16 + 2 + rand() * 13,
+      rand() * 256,
+      1,
+      12 + rand() * 97,
+    );
+  }
+}
+const cedar = new T.CanvasTexture(siding.canvas);
+cedar.wrapS = cedar.wrapT = T.RepeatWrapping;
+cedar.colorSpace = T.SRGBColorSpace;
+mesh(fascia, { map: cedar }, claddingUV);
+mesh(cornice, { color: 0xdbe6f2 });
 mesh(baseWall, { map: masonry }, baseUV);
 // Entrance bays aligned with the long mapped frontage. Their roof
 // heights and the setback of the timber posts are visual estimates.

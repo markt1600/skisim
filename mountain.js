@@ -58,6 +58,7 @@ const patches = await Promise.all(
   [
     ["star", -50, -3260],
     ["creek", -3260, -770],
+    ["village", -848, -3490],
   ].map(async ([key, x, z]) => {
     const tex = await loader.loadAsync("/" + key + "-lidar.png"),
       p = pixels(tex),
@@ -73,7 +74,14 @@ const patches = await Promise.all(
   }),
 );
 function lidar(x, z, layer) {
-  const t = x < -1500 ? patches[1] : patches[0];
+  if (x < -1550) return readPatch(patches[1], x, z, layer);
+  if (x > -228) return readPatch(patches[0], x, z, layer);
+  const village = readPatch(patches[2], x, z, layer);
+  if (x < -600) return village;
+  const blend = clamp((x + 600) / 340);
+  return mix(village, readPatch(patches[0], x, z, layer), blend);
+}
+function readPatch(t, x, z, layer) {
   let u = x - t.x + (t.n - 1) * 0.5,
     v = z - t.z + (t.n - 1) * 0.5;
   if (u < 0 || u >= t.n - 1 || v < 0 || v >= t.n - 1) return 0;
@@ -189,7 +197,12 @@ function encodeHeights(x, z) {
   obstacleMap.needsUpdate = true;
 }
 
+export const cliff = await loader.loadAsync("/cliff.jpg");
+cliff.wrapS = cliff.wrapT = T.RepeatWrapping;
+cliff.colorSpace = T.SRGBColorSpace;
+cliff.anisotropy = 4;
 export const uniforms = {
+  bedrock: { value: cliff },
   obstacles: { value: obstacleMap },
   useRays: { value: 1 },
   wake: { value: null },
@@ -266,6 +279,7 @@ const header = `
 varying vec3 piste;
 uniform float snowType,textureRelief,naturalCover;
 uniform sampler2D powder,tracked,drifts;
+uniform sampler2D bedrock;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
 uniform vec2 origin,skier,wakeOrigin;
 uniform vec4 pose;
@@ -387,7 +401,17 @@ const land = material(`
  c+=vec3(.97,.98,1.)*pow(max(0.,dot(micro,halfV)),34.)*.17*nearSnow;
  
  float rock=smoothstep(.27,.46,1.-normal.y+f*.25+grit*.15+detail*.055)*smoothstep(13.,50.,trail)*(1.-smoothstep(.04,.6,road.g));
- c=mix(c,vec3(.17,.20,.24)*(.7+f+detail*.44+light*.6),rock);
+ // Project rock in world space on the two vertical planes so that
+ // near-vertical faces don't stretch a top-down image into streaks.
+ vec2 seamUV=vec2(.14*f, .074*grit+.021*detail);
+ vec3 west=texture2D(bedrock,wp.zy/vec2(18.,14.)+seamUV).rgb;
+ vec3 north=texture2D(bedrock,wp.xy/vec2(19.,14.)+seamUV).rgb;
+ vec3 faceColor=mix(north,west,smoothstep(.18,.82,abs(normal.x)));
+ float steep=smoothstep(.21,.35,1.-normal.y+.074*(grit-.5));
+ float ledge=smoothstep(.63,.83,normal.y+.15*(detail-.5));
+ rock=max(rock*.73,steep*smoothstep(6.,18.,trail)*(1.-woods));
+ vec3 stone=(sqrt(max(vec3(.0),faceColor))*.68+vec3(.062,.073,.089))*(.62+.54*light);
+ c=mix(c,stone,rock*(1.-.54*ledge));
  float crowns=texture2D(grain,p*.00061, -3.).r;
  float facets=texture2D(grain,p*.00023, -2.).r;
  vec3 forestColor=vec3(.035,.07,.082)+(.057*light+.034*grit+.064*f+.13*pow(crowns,3.)+.064*facets);
@@ -514,7 +538,9 @@ export function snowAt(x, z) {
 export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
   if (!coord) return 0;
   const [u, v, w] = coord;
-  const rough = clamp(Math.abs(u) / Math.max(w, 1) - 0.52) + snowAt(a, b);
+  const rough =
+    clamp(Math.abs(u) / Math.max(w, 1) - 0.52) +
+    snowAt(a, b) * (route?.style?.local?.(v, 1) ?? 1);
   const drift =
     Math.sin(0.47 * a + 0.23 * b) * Math.cos(0.65 * b - 0.4 * a) * 0.13 +
     Math.sin(a * 1.91 + b * 0.87) * Math.sin(b * 1.56 - a * 0.72) * 0.057;

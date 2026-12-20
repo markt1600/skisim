@@ -1,7 +1,21 @@
+import { profiles } from "./profiles.js";
 // Visual classes from SAMPLES.md. These are modelling choices, never
 // geographic control points. Widths are half-width limits in metres.
 // Traverses use a signed raised edge, positive on the skier's right.
 const presets = {
+  access: { pace: 0.8, depth: 0.14, rough: 0.13, spacing: 78 },
+  piste: { cap: 17, pace: 0.93, depth: 0.14, rough: 0.12, spacing: 64 },
+  steep: { cap: 13, pace: 0.84, depth: 0.45, rough: 0.43, spacing: 108 },
+  rolling: { cap: 14, pace: 0.86, depth: 0.29, rough: 0.51, spacing: 93 },
+  race: { floor: 11, pace: 1.06, depth: 0.055, rough: 0.045, spacing: 44 },
+  face: {
+    cap: 16,
+    pace: 0.81,
+    depth: 0.5,
+    rough: 0.43,
+    spacing: 115,
+    exposed: true,
+  },
   glade: {
     cap: 4.8,
     pace: 0.69,
@@ -93,6 +107,28 @@ group(
   "Grey Line|Highest Level|Mini Pipe|Racer Alley|Bobcat Park|Chipmunk Park|Ego Park",
 );
 export function styleFor(r) {
+  const profile = profiles[r.m + "/" + r.name];
+  if (r.star) return { type: "access", bank: 0, ...presets.access };
+  if (profile) {
+    const [type, width, grade, trees, values] = profile;
+    const style = { type, bank: 0, ...presets[type] };
+    style.pace *= Math.max(
+      0.88,
+      1.02 - Math.max(0, grade - 0.18) * 0.18 - trees * 0.045,
+    );
+    style.spacing = Math.round(style.spacing * (0.94 + trees * 0.22));
+    style.rough *= 0.88 + Math.min(0.34, Math.abs(grade) * 0.65 + trees * 0.1);
+    if (type === "traverse") style.cap = Math.min(8.6, Math.max(4.2, width));
+    style.local = (d, channel) => {
+      const f = Math.max(0, Math.min(d / 40, values.length / 2 - 1));
+      const i = Math.floor(f) * 2 + channel;
+      return (
+        (values[i] + ((values[i + 2] ?? values[i]) - values[i]) * (f % 1)) *
+        0.01
+      );
+    };
+    return style;
+  }
   const type =
     names.get(r.name) ||
     names.get(r.name.replace(/(?: -)? (Upper|Lower|Mid)$/, ""));
