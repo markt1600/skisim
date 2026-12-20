@@ -1,4 +1,4 @@
-import { H, V, clamp, mix, snowAt, gap } from "./mountain";
+import { H, V, clamp, mix, snowAt, gap, iceAt } from "./mountain";
 
 const gravity = 9.81;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -22,6 +22,12 @@ export function createMotion(v) {
     travel: 0,
     stress: 0,
     weight: 1,
+    air: 0,
+    vertical: 0,
+    landing: 0,
+    ice: 0,
+    balance: 0,
+    flex: 0,
   };
 }
 // Integrate edge angle, available traction, velocity direction and speed
@@ -33,7 +39,21 @@ export function glide(m, p, speed, input, dt, depth, terrain = slopeAt(p)) {
   const cross = -gx * cos(m.yaw) - gz * sin(m.yaw);
   const downhill = (gravity * pitch) / hypot(1, pitch);
   // Curvature along the ski line unloads the edges on a convex crest.
-  const { curvature = 0 } = terrain;
+  const { curvature = 0, ice = 0 } = terrain;
+  m.ice = ice;
+  m.landing *= Math.exp(-dt * 7);
+  // Height relative to the snow surface, integrating the normal acceleration.
+  const lift = -curvature * speed * speed - gravity;
+  if (m.air > 0 || (speed > 7 && lift > 2)) {
+    m.vertical = Math.min(4.5, m.vertical + lift * dt);
+    if (m.air > 1.65) m.vertical = Math.min(0, m.vertical);
+    m.air += m.vertical * dt;
+    if (m.air <= 0) {
+      m.landing = clamp(-m.vertical / 5);
+      m.vertical = m.air = 0;
+    }
+  }
+  const grounded = m.air <= 0.015 ? 1 : 0;
   m.weight = follow(
     m.weight,
     clamp(1 + (curvature * speed * speed) / gravity, 0.34, 1.72),
@@ -49,10 +69,23 @@ export function glide(m, p, speed, input, dt, depth, terrain = slopeAt(p)) {
     ((input.edge - m.roll) * response * response - 1.7 * response * m.rollRate);
   m.roll = clamp(m.roll + dt * m.rollRate, -1, 1);
   const edge = abs(m.roll);
-  const radius = 22 - 12.5 * edge + 6 * depth;
+  m.balance = follow(m.balance, m.roll * 0.82, dt, 6);
+  const outside = 0.5 + 0.5 * abs(m.balance);
+  m.flex = follow(
+    m.flex,
+    clamp((m.weight + edge * 0.66) * outside * 0.78) * grounded,
+    dt,
+    13,
+  );
+  const radius = 23 - 11.5 * edge + 6 * depth - 3 * m.flex;
   const ideal = (m.roll * speed * speed) / radius;
   const grip =
-    normal * (0.59 + 0.67 * edge + 0.17 * depth) * (1 - 0.44 * m.brake);
+    grounded *
+    (1 - 0.53 * ice) *
+    (0.91 + 0.16 * outside) *
+    normal *
+    (0.59 + 0.67 * edge + 0.17 * depth) *
+    (1 - 0.44 * m.brake);
   const demand = ideal - cross * 0.72;
   const lost = clamp((abs(demand) - grip) / Math.max(grip, 1));
   const drift = clamp(cross, -4, 4) * (0.33 - 0.22 * edge);
@@ -60,7 +93,7 @@ export function glide(m, p, speed, input, dt, depth, terrain = slopeAt(p)) {
   const pivot = m.roll * clamp(1 - speed / 9) * 1.12;
   m.rate = follow(
     m.rate,
-    lateral / Math.max(3.6, speed) + pivot,
+    grounded * (lateral / Math.max(3.6, speed) + pivot),
     dt,
     7 - depth * 2.8,
   );
@@ -88,7 +121,13 @@ export function glide(m, p, speed, input, dt, depth, terrain = slopeAt(p)) {
     (0.032 + 0.047 * depth) * normal + 0.36 * edge + 0.095 * speed * m.skid;
   const push = clamp((4 - speed) / 3) * (input.assist ? 3.8 : input.tuck * 3.4);
   const accel =
-    downhill - drag - friction - m.brake * (7.9 + 1.25 * depth) + push;
+    downhill -
+    drag -
+    grounded *
+      (friction * (1 - 0.48 * ice) +
+        m.brake * (7.9 + 1.25 * depth) * (1 - 0.46 * ice) -
+        push) -
+    m.landing * 0.75;
   speed = clamp(speed + dt * accel, 0, 41);
   const dist = (speed * dt) / hypot(1, pitch);
   m.travel += dist;
@@ -110,6 +149,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
   }
   const terrain = slopeAt(p),
     dep = snowAt(p.x, p.z);
+  terrain.ice = iceAt(p.x, p.z);
   const aheadX = Math.sin(m.yaw) * 3,
     aheadZ = -Math.cos(m.yaw) * 3;
   terrain.curvature =
@@ -168,7 +208,11 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
       assist: true,
     };
   }
+  const prevAir = m.air;
   const out = glide(m, p, speed, input, dt, depth, terrain);
+  if (prevAir > 0 && !m.air && !auto)
+    m.stress +=
+      m.landing * (0.1 + 0.46 * Math.abs(m.slip) + 0.34 * Math.abs(m.roll));
   let { dist, dir } = out;
   speed = out.speed;
   if (auto) {

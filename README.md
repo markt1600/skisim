@@ -4,6 +4,14 @@
 
 A browser-based WebGL 2 simulator for two mountains in British Columbia. The app starts in Auto on Peak to Creek Lower. Open the trail name to select another run, the Mountain Star approach or a lift. Select the speaker to start audio. Click the circular map for seasonal satellite views.
 
+## Snow, movement and weather
+
+Try **Ride settings → Snow surface → Hard ice**, then repeat the same descent in **Deep powder**. Ice reduces braking and edge hold. In Natural mode, the same patch pattern controls highlights and traction. Ski loading changes flex, lean and the grooves in the snow. Convex rolls can briefly lift the skis, and landings compress the legs. The snow deformation is local to the rendering mesh. Ski physics uses the underlying terrain and surface type.
+
+Press **C** to watch pole plants, weight shifts and spray. **Mountain cycle** blends clear sky, warm light, cloud and flurries over three simulated minutes. Wind varies with elevation and weather. Lift wheel sounds follow modelled tower positions, including in reverse.
+
+Seven estimated lines now follow paths constrained by mapped bowl boundaries, with costs for uphill travel, steep pitches, boundary proximity and dark satellite pixels. They cover Brownlie Basin, Secret Bowl, Showcase Bowl, Jersey Cream Bowl, Sapphire Bowl, Harmony Horseshoes and North Flute Bowl. These paths are simulation choices within skiable areas. The 5 m routing grid does not increase the resolution of the 10 m source imagery. Cliff fractures, window interiors and lodge signs are illustrative.
+
 ## Play
 
 | Control | Action |
@@ -45,13 +53,13 @@ All 297 routes now have terrain settings. The [route table](TERRAIN.md) lists su
 
 See [field notes](REFERENCES.md) for timestamped video observations and the reference index. Open **Ride settings → Run footage** to compare a run with candidate videos online. All simulation assets work offline.
 
-Desktop sunlight uses short height-field rays against terrain and estimated rooftops. This is a single shadow calculation, with separate projected tree and skier shadows and approximate sky reflections. Mobile omits the height rays. There is no general-purpose path tracing. Ski marks persist within a limited area. Other skiers use moving collision circles with relative-motion checks. Hitting one knocks both skiers down for about two seconds. Turn off Other skiers in Ride settings to ski alone.
+Desktop sunlight uses short height-field rays against terrain and estimated rooftops. This is a single shadow calculation, with separate projected tree and skier shadows and approximate sky reflections. Mobile omits the height rays. There is no general-purpose path tracing. Up to 65,000 track samples persist per descent and are redrawn in a moving 24 m square. Other skiers use moving collision circles with relative-motion checks. Hitting one knocks both skiers down for about two seconds. Turn off Other skiers in Ride settings to ski alone.
 
 ## Collisions and recovery
 
-Both Auto and manual check the whole movement step against indexed building footprints, townhouse porches, trees, lift towers, signposts, modelled rails, boulders and rock banks. Auto plans a clearance line beside fixed hazards. Yellow Brick Road starts on clear ground a few metres past a building on its source line. The chase camera shortens its follow distance near obstacles. A collision stops movement at contact and returns the player to a clear route checkpoint. Lift rides are exempt.
+Both Auto and manual check the whole movement step against indexed building footprints, townhouse porches, trees, lift towers, signposts, modelled rails, boulders and rock banks. Auto plans a clearance line beside fixed hazards. Yellow Brick Road starts on clear ground a few metres past a building on its source line. The chase camera shortens its follow distance near obstacles. Solid impacts stop the player at contact. Rider impacts and loss of balance allow a short slide checked against solid obstacles before recovery at a route checkpoint. Lift rides are exempt.
 
-Contact uses horizontal body radii and ground footprints. Skis and poles do not snag independently. Overhangs, jumps over obstacles, skier-to-skier momentum transfer and articulated ragdoll dynamics are not modelled. Other skiers follow scripted paths, can disappear when a path is obstructed, and do not collide with one another. The player can collide with them.
+Contact uses horizontal body radii and ground footprints. Skis and poles do not snag independently. Overhangs, jumps over obstacles, skier-to-skier momentum transfer and articulated ragdoll dynamics are not modelled. Simulated skiers and snowboarders make small passing adjustments and can knock each other down. They follow scripted lines and can disappear when a path is obstructed.
 
 The Mountain Star approach uses an estimated walking line to the ski-out, a timber fence and red hydrant. The homes use repeated variants on mapped plots. Roof heights, windows, entrance positions, the exact road crossing and rail lengths are estimates. Architectural references informed the Roundhouse and Rendezvous entrances, the two PEAK 2 PEAK halls, and Horstman Hut. Most other buildings use generic materials on mapped footprints.
 

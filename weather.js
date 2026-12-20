@@ -42,8 +42,11 @@ snow.visible = false;
 snow.renderOrder = 3;
 scene.add(snow);
 export function flurry(active) {
-  snow.visible = active;
-  geometry.setDrawRange(0, mobile ? 4600 : count);
+  snow.visible = !!active;
+  geometry.setDrawRange(
+    0,
+    Math.round((mobile ? 4600 : count) * Number(active)),
+  );
   mat.uniforms.pixel.value =
     innerHeight * camera.projectionMatrix.elements[5] * 0.65;
 }

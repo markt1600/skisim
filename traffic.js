@@ -59,6 +59,26 @@ segment(torso, V(0, 0, 0.04), V(0, 0.47, -0.12), 0.221, 0xffffff).scale.x =
   1.16;
 segment(torso, V(0, 0.64, -0.17), V(0, 0.79, -0.21), 0.158, 0x202330);
 box(torso, 0x3a536c, 0, 0.723, -0.22, 0.322, 0.082, 0.207);
+const board = new T.Group(),
+  jacket = torso.clone();
+jacket.remove(jacket.children[3], jacket.children[7]);
+box(board, 0x163548, 0, 0.044, 0, 0.29, 0.046, 1.46);
+for (const s of [-1, 1]) {
+  const z = s * 0.27;
+  box(board, 0x1d2837, 0, 0.16, z, 0.29, 0.2, 0.135);
+  segment(board, V(0, 0.23, z), V(0.19, 0.48, z * 1.18), 0.105, charcoal);
+  segment(
+    board,
+    V(0.19, 0.48, z * 1.18),
+    V(-0.07, 0.8, z * 0.53),
+    0.128,
+    charcoal,
+  );
+  box(board, 0x266480, 0, 0.077, s * 0.77, 0.275, 0.045, 0.15).rotation.x =
+    -s * 0.36;
+}
+const decks = batch(board, 50),
+  riders = batch(jacket, 50);
 const base = batch(legs, 50),
   tops = batch(torso, 50),
   dummy = new T.Object3D();
@@ -81,10 +101,10 @@ const shade = new T.InstancedMesh(
 shade.count = 0;
 shade.frustumCulled = false;
 scene.add(shade);
-function put(mesh, q, yaw, pitch, angle, size) {
+function put(mesh, q, yaw, pitch, angle, size, compression = 1) {
   dummy.position.copy(q);
   dummy.rotation.set(pitch, yaw, angle, "YXZ");
-  dummy.scale.setScalar(size);
+  dummy.scale.set(size, size * compression, size);
   dummy.updateMatrix();
   mesh.setMatrixAt(mesh.count++, dummy.matrix);
 }
@@ -99,6 +119,11 @@ export function arrival(r) {
     let i = people.length;
     people.push({
       travel: s,
+      board: i % 5 === 3,
+      avoid: 0,
+      grace: 0,
+      drift: V(),
+      slide: V(),
       down: 0,
       q: null,
       phase: rand() * 6.28,
@@ -118,11 +143,19 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
   const first = r.star ? r.merge : 0,
     span = r.len - first;
   let hit = null;
+  const nearby = [];
   for (const skier of people) {
     if (skier.down > 0) {
+      const next = skier.q.clone().addScaledVector(skier.slide, dt);
+      if (!obstacle(skier.q, next, 0.39)) {
+        skier.drift.addScaledVector(skier.slide, dt);
+        skier.q.copy(next);
+      }
+      skier.slide.multiplyScalar(Math.exp(-dt * 2.8));
       skier.down = Math.max(0, skier.down - dt);
       continue;
     }
+    skier.grace = Math.max(0, skier.grace - dt);
     const last = skier.travel % span;
     skier.travel += skier.pace * dt;
     const u = (skier.travel % span) + first;
@@ -141,14 +174,29 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
       a = u * skier.turn + skier.phase;
     const v = r.dir(u),
       q = r.at(u);
+    let dodge = 0;
+    for (const peer of nearby) {
+      const delta = (peer.u - u) * Math.sign(skier.pace - peer.pace);
+      if (peer.side === skier.side && delta > 0 && delta < 14)
+        dodge =
+          skier.side *
+          (skier.pace > peer.pace ? 1 : -1) *
+          Math.min(width * 0.18, 1.4);
+    }
+    skier.avoid = mix(skier.avoid, dodge, 1 - Math.exp(-dt * 3));
     const offset =
+      skier.avoid +
       skier.side *
-      (Math.min(width * 0.55, 6.5) +
-        Math.sin(a) * Math.min(2.45, width * 0.16));
+        (Math.min(width * 0.55, 6.5) +
+          Math.sin(a) * Math.min(2.45, width * 0.16));
     q.x -= v.z * offset;
     q.z += v.x * offset;
     const continuous = prev && u - first >= last;
+    if (!continuous) skier.drift.setScalar(0);
+    q.add(skier.drift.multiplyScalar(Math.exp(-dt * 1.9)));
     if (obstacle(continuous ? prev : q, q, 0.37)) continue;
+    skier.prev = continuous ? prev : q.clone();
+    nearby.push(skier);
     skier.q = q;
     skier.u = u;
     skier.v = v;
@@ -161,7 +209,7 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
       );
       skier.passed = true;
     }
-    if (!canHit) continue;
+    if (!canHit || skier.grace > 0) continue;
     const size =
       skier.size * clamp(Math.min(u - first, r.len - u) / 8, 0.12, 1);
     const f = contactTime(
@@ -174,15 +222,32 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
     if (f <= 1 && (!hit || f < hit.t))
       hit = { t: f, kind: "Skier", skier, prev: continuous ? prev : q };
   }
+  for (let i = 0; i < nearby.length; i++) {
+    const a = nearby[i];
+    if (a.grace || a === hit?.skier) continue;
+    for (let j = 0; j < i; j++) {
+      const b = nearby[j];
+      if (b.grace || b === hit?.skier || Math.abs(a.u - b.u) > 3) continue;
+      const t = contactTime(a.prev, a.q, b.prev, b.q, 0.39 * (a.size + b.size));
+      if (t <= 1) {
+        for (const skier of [a, b]) knockDown({ skier, t, prev: skier.prev });
+        break;
+      }
+    }
+  }
   return hit;
 }
 export function knockDown(hit) {
   const s = hit.skier;
   s.q.lerp(hit.prev, 1 - hit.t);
   s.down = 2.1;
+  s.grace = 2;
+  s.slide.copy(s.v).multiplyScalar(s.pace * 0.39);
+  s.slide.x -= s.v.z * s.side * 1.35;
+  s.slide.z += s.v.x * s.side * 1.35;
 }
 export function traffic(r, pos, d, enabled) {
-  base.count = tops.count = shade.count = 0;
+  decks.count = riders.count = base.count = tops.count = shade.count = 0;
   if (!enabled || r.line) return;
   const first = r.star ? r.merge : 0;
   for (const skier of people) {
@@ -200,15 +265,30 @@ export function traffic(r, pos, d, enabled) {
     const roll = skier.side * fall * 1.49;
     const feet = q.clone();
     feet.y += 0.14 * fall;
-    put(base, feet, yaw, pitch, roll - lean * 0.14 * (1 - fall), size);
-    let hip = V(0, 0.8 * size, 0.04)
+    const bend =
+      1 -
+      (1 - fall) *
+        (0.19 * Math.abs(lean) +
+          0.033 * (1 + Math.sin(a * 2)) +
+          (skier.board ? 0.045 : 0));
+    put(
+      skier.board ? decks : base,
+      feet,
+      yaw,
+      pitch,
+      roll - lean * (skier.board ? 0.72 : 0.14) * (1 - fall),
+      size,
+      bend,
+    );
+    let hip = V(0, 0.8 * size * bend, 0.04)
       .applyQuaternion(dummy.quaternion)
       .add(feet);
-    tops.setColorAt(tops.count, skier.color);
+    const coat = skier.board ? riders : tops;
+    coat.setColorAt(coat.count, skier.color);
     put(
-      tops,
+      coat,
       hip,
-      yaw + lean * 0.32,
+      yaw + lean * 0.32 - (skier.board ? 1.06 : 0),
       pitch * (0.3 + 0.7 * fall),
       roll - lean * (1 - fall),
       size,
@@ -226,8 +306,10 @@ export function traffic(r, pos, d, enabled) {
       0,
       size,
     );
-    if (base.count >= 50) break;
+    if (shade.count >= 50) break;
   }
-  for (let m of [base, tops, shade]) m.instanceMatrix.needsUpdate = true;
+  for (let m of [base, tops, decks, riders, shade])
+    m.instanceMatrix.needsUpdate = true;
+  if (riders.instanceColor) riders.instanceColor.needsUpdate = true;
   if (tops.instanceColor) tops.instanceColor.needsUpdate = true;
 }

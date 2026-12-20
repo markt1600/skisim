@@ -55,6 +55,17 @@ function ski(g, s) {
       roughness: 0.32,
     }),
   );
+  const flex = { value: 0 };
+  a.userData.flex = flex;
+  m.material.onBeforeCompile = (shader) => {
+    shader.uniforms.bend = flex;
+    shader.vertexShader =
+      "uniform float bend;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n transformed.y+=bend*position.z*position.z;",
+      );
+  };
   a.add(m);
 
   box(a, orange, 0, 0.004, -0.39, 0.094, 0.005, 0.29);
@@ -75,7 +86,9 @@ function limb(g, a, b, r, c) {
   g.add(m);
   return m;
 }
-const legs = [];
+const legs = [],
+  arms = [],
+  blades = [];
 function span(m, a, b) {
   const v = b.clone().sub(a);
   m.position.copy(a).lerp(b, 0.5);
@@ -83,7 +96,7 @@ function span(m, a, b) {
   m.quaternion.setFromUnitVectors(V(0, 1, 0), v.normalize());
 }
 for (let s of [-1, 1]) {
-  ski(rider, s);
+  blades.push(ski(rider, s));
   ski(tips, s);
   box(rider, dark, s * 0.19, 0.14, 0, 0.155, 0.24, 0.31);
   const shin = limb(
@@ -112,23 +125,21 @@ for (let s of [-1, 1]) {
     0.032,
     0x222932,
   );
-  limb(
-    body,
-    V(0.21 * s, 1.29, -0.13),
-    V(0.345 * s, 1.02, -0.03),
-    0.094,
-    orange,
-  );
-  limb(
-    body,
-    V(0.345 * s, 1.02, -0.03),
-    V(0.43 * s, 0.89, -0.36),
-    0.079,
-    orange,
-  );
-  limb(body, V(0.43 * s, 0.89, -0.36), V(0.434 * s, 0.86, -0.41), 0.077, dark);
-  limb(body, V(0.43 * s, 0.97, -0.44), V(0.71 * s, 0.045, 0.62), 0.013, dark);
-  box(body, dark, 0.7 * s, 0.085, 0.58, 0.11, 0.02, 0.1);
+  const upper = limb(body, V(), V(0, 0.34, 0), 0.096, orange),
+    lower = limb(body, V(), V(0, 0.33, 0), 0.078, orange);
+  const glove = limb(body, V(), V(0, 0.092, 0), 0.077, dark),
+    pole = limb(body, V(), V(0, 1.24, 0), 0.013, dark);
+  upper.userData.rest = 0.34;
+  lower.userData.rest = 0.33;
+  pole.userData.rest = 1.24;
+  arms.push({
+    upper,
+    lower,
+    glove,
+    pole,
+    basket: box(body, dark, 0, 0, 0, 0.11, 0.018, 0.11),
+    s,
+  });
   box(frame, dark, s * 1.13, 0, -1.32, 0.086, 3, 0.1);
 }
 limb(body, V(0, 0.89, 0.05), V(0, 1.32, -0.15), 0.224, orange).scale.x = 1.19;
@@ -176,6 +187,10 @@ const mist = new T.Points(
 );
 mist.frustumCulled = false;
 scene.add(mist);
+const dots = Array.from({ length: 240 }, () => ({ life: 0 }));
+let cursor = 0,
+  emitted = 0,
+  lastSpray = 0;
 let lastYaw = 0,
   pitch = 0;
 export function view({
@@ -217,39 +232,56 @@ export function view({
   tips.visible = !chase && !ride && !walk;
   frame.visible = !!ride && !chase;
   frame.children[3].visible = inside.visible = !!ride?.gondola;
-  mist.visible = rider.visible && speed > 4;
-  if (mist.visible) {
-    let power = clamp(
-      (speed / 20) *
-        (0.13 +
-          contact.depth * 0.62 +
-          contact.slide * 1.75 +
-          Math.abs(lean) * 0.55),
-    );
-    mist.material.opacity = 0.28 + power * 0.48;
-    mist.material.size = 0.055 + power * 0.106;
-    for (let i = 0; i < 240; i++) {
-      let u = (t * 2.8 + i * 0.618) % 1,
-        side =
-          (i % 2 ? 1 : -1) * (0.21 + u * power * (0.45 + Math.sin(i) * 0.38)),
-        trail = 0.38 + u * (1.2 + Math.cos(i) * 0.6);
-      let x = pos.x - dir.x * trail + dir.z * side,
-        z = pos.z - dir.z * trail - dir.x * side;
-      spray.setXYZ(
-        i,
-        x,
-        H(x, z) +
-          snowRelief(x, z) +
-          0.05 +
-          power * u * (1 - u) * (1 + Math.sin(i * 47)),
-        z,
-      );
+  // Each particle keeps its launch velocity in world space through a turn.
+  const elapsed = reset ? 0 : clamp(t - lastSpray, 0, 0.12);
+  lastSpray = t;
+  const plume = clamp(
+    (speed / 18) *
+      (0.09 +
+        contact.depth * 0.64 +
+        contact.slide * 0.86 +
+        Math.abs(lean) * 0.36) +
+      motion.landing * 0.5,
+  );
+  if (reset) for (const dot of dots) dot.life = 0;
+  if (!ride && !walk && speed > 2 && motion.air < 0.03) {
+    emitted += elapsed * plume * 620;
+    while (emitted >= 1) {
+      emitted--;
+      const a = dots[cursor++ % dots.length],
+        s = Math.random() < 0.5 + 0.39 * lean ? -1 : 1;
+      const lateral = s * (0.35 + Math.random() * 3.6 * plume),
+        trail = 0.28 + Math.random() * 0.5;
+      a.x = pos.x - dir.x * trail - dir.z * s * 0.23;
+      a.z = pos.z - dir.z * trail + dir.x * s * 0.23;
+      a.y = H(a.x, a.z) + snowRelief(a.x, a.z) + 0.06;
+      a.vx = dir.x * speed * 0.22 - dir.z * lateral;
+      a.vz = dir.z * speed * 0.22 + dir.x * lateral;
+      a.vy = 0.54 + Math.random() * 3.1 * plume;
+      a.life = 0.2 + Math.random() * 0.45;
     }
-    spray.needsUpdate = true;
   }
+  let live = 0;
+  for (const a of dots)
+    if ((a.life -= elapsed) > 0) {
+      a.x += a.vx * elapsed;
+      a.z += a.vz * elapsed;
+      a.y += a.vy * elapsed - 4.905 * elapsed * elapsed;
+      a.vy -= 9.81 * elapsed;
+      if (a.y < H(a.x, a.z) - 0.08) {
+        a.life = 0;
+        continue;
+      }
+      spray.setXYZ(live++, a.x, a.y, a.z);
+    }
+  mist.visible = live > 0 && !ride;
+  flakes.setDrawRange(0, live);
+  mist.material.opacity = 0.47;
+  mist.material.size = 0.093 + contact.depth * 0.068;
+  spray.needsUpdate = true;
   for (let i = 0; i < 2; i++) frame.children[i].visible = !!ride?.gondola;
   rider.position.copy(pos);
-  rider.position.y += 0.045 + contact.height;
+  rider.position.y += 0.045 + contact.height + motion.air + fall * 0.17;
   rider.rotation.set(
     contact.pitch,
     angle - motion.slip,
@@ -258,18 +290,54 @@ export function view({
   );
 
   body.position.y = -0.105 * contact.compression - 0.05 * pressure;
-  body.rotation.x = -0.14 * motion.tuck;
+  body.rotation.x = -0.14 * motion.tuck - 0.18 * fall - 0.11 * motion.landing;
 
   if (rider.visible) {
-    body.position.x = lean * 0.13;
+    const pulse = Math.sin(motion.travel * 0.43);
+    body.position.x = lean * 0.135;
+    body.rotation.y = motion.slip * 0.56 + lean * 0.18 + fall * 0.42;
+    for (const { upper, lower, pole, glove, basket, s } of arms) {
+      const plant = clamp(-s * motion.rollRate * 0.38) * (1 - motion.tuck);
+      const swing = s * pulse * 0.045 * (1 - motion.tuck);
+      const shoulder = V(0.215 * s, 1.3, -0.12);
+      const elbow = V(
+        (0.36 + 0.065 * plant + 0.095 * fall) * s,
+        1.045 + motion.tuck * 0.11,
+        -0.065 + swing - 0.12 * plant,
+      );
+      const hand = V(
+        (0.425 - 0.17 * motion.tuck + 0.17 * fall) * s,
+        0.94 + motion.tuck * 0.23 - 0.14 * plant,
+        -0.37 + swing - 0.17 * plant + fall * (0.27 + s * 0.25),
+      );
+      const tip = hand
+        .clone()
+        .add(
+          V(
+            0.235 * s,
+            -0.83 + motion.tuck * 0.4 - 0.18 * plant,
+            1 - plant * 0.77,
+          ).setLength(1.23),
+        );
+      tip.y = Math.max(tip.y, 0.04 - body.position.y + s * lean * 0.09);
+      span(upper, shoulder, elbow);
+      span(lower, elbow, hand);
+      span(pole, hand, tip);
+      glove.position.copy(hand);
+      basket.position.copy(tip).lerp(hand, 0.045);
+    }
     body.rotation.z = -lean * 0.21 - contact.roll * 0.32;
     body.updateMatrix();
     for (const { shin, thigh, s } of legs) {
       const boot = V(0.234 * s, 0.19, 0);
       const knee = V(
-        0.188 * s + lean * 0.182,
+        (0.188 + 0.095 * fall) * s + lean * 0.182,
         0.52 - 0.068 * contact.compression + 0.038 * s * lean,
-        -0.18 - 0.12 * contact.compression - 0.076 * motion.tuck,
+        -0.18 -
+          0.12 * contact.compression -
+          0.076 * motion.tuck -
+          0.14 * fall -
+          0.075 * clamp(motion.air * 3),
       );
       const hip = V(0.112 * s, 0.86, 0.045).applyMatrix4(body.matrix);
       span(shin, boot, knee);
@@ -288,6 +356,7 @@ export function view({
     if (obstruction)
       camera.position.lerp(pos, 1 - Math.max(0, obstruction.t - 0.03));
   }
+  if (!ride) camera.position.y += motion.air - motion.landing * 0.075;
   camera.position.y += ride
     ? chase
       ? 3
@@ -303,9 +372,9 @@ export function view({
       H(camera.position.x, camera.position.z) + 1.35,
     );
   camera.rotation.set(
-    pitch + (chase ? -0.155 : 0) - fall * 0.23,
+    pitch + (chase ? -0.155 : 0) - fall * (chase ? 0.04 : 0.23),
     lastYaw,
-    lean * 0.124 + fall * 1.2 + contact.chatter * 0.34,
+    lean * 0.124 + fall * (chase ? 0.06 : 1.2) + contact.chatter * 0.34,
     "YXZ",
   );
   tips.position
@@ -330,7 +399,16 @@ export function view({
     ski.position.y =
       side * (contact.roll * 0.053 + contact.chatter) - 0.026 * contact.depth;
     ski.position.x = side * (0.247 + 0.046 * contact.brake);
-    ski.rotation.z = -lean * 0.43 + contact.roll * 0.34;
+    const pressure = 1 - side * motion.balance * 0.63;
+    const pitchDelta =
+      (i ? contact.rightPitch : contact.leftPitch) - contact.pitch;
+    ski.rotation.z = -lean * 0.43 * pressure + contact.roll * 0.34;
+    ski.rotation.x = clamp(pitchDelta, -0.12, 0.12) * 0.45;
+    blades[i].rotation.x = ski.rotation.x;
+    blades[i].rotation.z = -lean * 0.53 * pressure;
+    blades[i].rotation.y = side * (0.155 * contact.brake - 0.037 + fall * 0.38);
+    blades[i].userData.flex.value = ski.userData.flex.value =
+      motion.flex * 0.032 * pressure + contact.chatter;
     ski.rotation.y = side * (0.21 * contact.brake - 0.037);
   }
   tips.rotateY(-lean * 0.072 - motion.slip * 0.57);

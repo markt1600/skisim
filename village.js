@@ -357,6 +357,11 @@ function mesh(data, mat, coords) {
      vec3 reflected=inverseTransformDirection(reflect(-eye,normalize(vNormal)),viewMatrix);
      float hills=.12+.052*sin(18.*reflected.x)+.027*sin(43.*reflected.z);
      vec3 sky=mix(vec3(.022,.049,.068),vec3(.37,.52,.68),smoothstep(hills-.018,hills+.024,reflected.y));
+     vec2 room=floor(vMapUv);
+     float shade=fract(sin(dot(room,vec2(17.1,53.21)))*4812.);
+     float blind=smoothstep(.34,.37,abs(pane.x-.5+eye.x*.08));
+     vec3 inside=mix(vec3(.022,.038,.056),vec3(.52,.31,.14),step(.83,shade));
+     diffuseColor.rgb=mix(inside,vec3(.21,.18,.14),blind);
      diffuseColor.rgb=mix(diffuseColor.rgb,sky,.42+.35*pow(1.-abs(dot(eye,normalize(vNormal))),3.));
     }`,
       );
@@ -443,6 +448,24 @@ function entrance(x, z, yaw, roundhouse) {
     beam(0x3d3123, 0, 9.97, 5.04, 0.084, 0.55, 0.06);
     beam(0x3d3123, 0.21, 9.73, 5.04, 0.45, 0.08, 0.06);
   }
+  const plaque = canvas(1024, 128);
+  plaque.fillStyle = "#252e32";
+  plaque.fillRect(0, 0, 1024, 128);
+  plaque.strokeStyle = "#bca27e";
+  plaque.lineWidth = 5;
+  plaque.strokeRect(6, 6, 1012, 116);
+  plaque.font = "bold 76px Arial";
+  plaque.fillStyle = "#fff7dc";
+  plaque.textAlign = "center";
+  plaque.fillText(roundhouse ? "ROUNDHOUSE LODGE" : "RENDEZVOUS", 512, 91, 947);
+  const label = new T.CanvasTexture(plaque.canvas);
+  label.colorSpace = T.SRGBColorSpace;
+  const sign = new T.Mesh(
+    new T.PlaneGeometry(7.6, 0.95),
+    new T.MeshStandardMaterial({ map: label }),
+  );
+  sign.position.set(0, 7.45, 4.77);
+  g.add(sign);
   g.position.set(x, H(x, z), z);
   g.rotation.y = yaw;
   g.updateMatrixWorld();

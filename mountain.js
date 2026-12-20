@@ -208,6 +208,7 @@ export const uniforms = {
   wake: { value: null },
   wakeOrigin: { value: new T.Vector2(1e6, 1e6) },
   pose: { value: new T.Vector4() },
+  frozen: { value: 0 },
   naturalCover: { value: 1 },
   snowType: { value: 0 },
   textureRelief: { value: 0 },
@@ -277,7 +278,7 @@ export function shadows(x, z, trees) {
 const header = `
 #include <logdepthbuf_pars_fragment>
 varying vec3 piste;
-uniform float snowType,textureRelief,naturalCover;
+uniform float snowType,textureRelief,naturalCover,frozen;
 uniform sampler2D powder,tracked,drifts;
 uniform sampler2D bedrock;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
@@ -305,7 +306,16 @@ function material(body) {
 #include <logdepthbuf_pars_vertex>
 varying vec3 wp;
 attribute vec3 surface; varying vec3 piste;
-void main(){piste=surface;wp=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+uniform sampler2D wake;
+uniform vec2 wakeOrigin;
+uniform float snowType;
+void main(){piste=surface;wp=(modelMatrix*vec4(position,1.)).xyz;
+ vec2 w=(wp.xz-wakeOrigin)/24.;
+ if(max(abs(w.x),abs(w.y))<.49){
+  vec2 groove=texture2D(wake,w+.5).rg;
+  wp.y+=(groove.g*.045-groove.r*.079)*(.17+snowType)*(1.-smoothstep(.4,.49,max(abs(w.x),abs(w.y))));
+ }
+ gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
 #include <logdepthbuf_vertex>
 }`,
     fragmentShader:
@@ -369,7 +379,10 @@ const land = material(`
  vec2 bumps=(fine.xy-.577)*.86+(lumps.xy-.577)*(.53+.35*(1.-groom))+
  (packed.xy-.586)*chopped+(drift.xy-.5)*1.3;
  float nearSnow=1.-smoothstep(23.,96.,r);
- vec3 micro=normalize(normal+vec3(bumps.x,0.,-bumps.y)*nearSnow);
+ float glaze=max(frozen,naturalCover*(1.-smoothstep(.08,.48,snowType))*smoothstep(.61,.9,sin(p.x*.134+p.y*.071)*cos(p.y*.276-p.x*.041)));
+ vec3 micro=normalize(normal+vec3(bumps.x,0.,-bumps.y)*nearSnow*(1.-.75*glaze));
+ float glint=pow(max(0.,dot(micro,normalize(sun-normalize(v)))),85.);
+ c=mix(c,c*vec3(.79,.875,.968)+vec3(.36,.39,.44)*glint,glaze*nearSnow*(1.-.65*storm));
  float delta=dot(micro-normal,sun);
  float ao=(fine.b-.65)*.36+(packed.b-.72)*.29+(lumps.b-.65)*.48;
  float soft=(drift.b-.54)*.14;
@@ -451,7 +464,13 @@ const land = material(`
  vec2 uvWake=(p-wakeOrigin)/24.;
  vec2 cut=texture2D(wake,uvWake+.5).rg;
  float fade=1.-smoothstep(.405,.49,max(abs(uvWake.x),abs(uvWake.y)));
- c+=fade*(cut.g*.28-cut.r*.21);
+ if(fade>0.){
+   vec2 du=vec2(1./512.,0.);
+   vec2 gradient=vec2(texture2D(wake,uvWake+.5+du).r-texture2D(wake,uvWake+.5-du).r,
+     texture2D(wake,uvWake+.5+du.yx).r-texture2D(wake,uvWake+.5-du.yx).r);
+   float rim=dot(gradient,sun.xz);
+   c+=fade*(vec3(.12,.135,.145)*cut.g-vec3(.145,.108,.069)*cut.r+rim*(.08+depth*.085));
+ }
  if(dot(boot,boot)<36.){
    vec2 fwd=pose.xy,side=vec2(-fwd.y,fwd.x);
    vec2 ray=vec2(1.224,-1.)*pose.w;
@@ -482,6 +501,8 @@ const land = material(`
  // A continuous highlight shoulder retains detail on sunlit snow.
  c-=max(c-.823,vec3(0.))*.23;
  c=mix(c,c*vec3(.934,.963,1.023),smoothstep(120.,2300.,r)*.72);
+ float glare=pow(max(dot(normalize(v),sun),0.),9.)*(1.-storm);
+ c+=glare*vec3(.11,.084,.055)*smoothstep(18.,1600.,r);
  gl_FragColor=vec4(mix(c,horizon,fog),1.);
 `);
 const axis = [0];
@@ -509,6 +530,8 @@ geo.setAttribute("surface", surface);
 let route;
 export function surfaceFor(r, snow = "natural") {
   route = r;
+  uniforms.frozen.value = +(snow === "ice");
+  if (snow === "ice") snow = "0";
   uniforms.naturalCover.value = +(snow === "natural");
   last.x = 1e6;
   uniforms.snowType.value =
@@ -523,6 +546,22 @@ let last = V(1e5, 0, 0);
 // Use the same coordinates and exposure channel as the snow shader.
 // Natural snow varies through shaded terrain. Explicit snow overrides
 // stay uniform for repeatable runs and comparisons.
+export function iceAt(x, z) {
+  if (uniforms.frozen.value) return 1;
+  if (!uniforms.naturalCover.value) return 0;
+  const smooth = (t) => {
+    t = clamp(t);
+    return t * t * (3 - 2 * t);
+  };
+  return (
+    (1 - smooth((uniforms.snowType.value - 0.08) / 0.4)) *
+    smooth(
+      (Math.sin(x * 0.134 + z * 0.071) * Math.cos(z * 0.276 - x * 0.041) -
+        0.61) /
+        0.29,
+    )
+  );
+}
 export function snowAt(x, z) {
   const depth = uniforms.snowType.value;
   if (!uniforms.naturalCover.value) return depth;
@@ -636,5 +675,16 @@ export function render(t) {
   uniforms.useRays.value = mobile ? 0 : 1;
   uniforms.clock.value = t;
   scene.fog.density = 0.00034 + uniforms.storm.value * 0.003;
+  light.intensity = 2.15 * (1 - 0.83 * uniforms.storm.value);
+  light.color.setRGB(
+    1,
+    0.88 - 0.23 * uniforms.warm.value,
+    0.7 - 0.32 * uniforms.warm.value,
+  );
+  scene.fog.color.setRGB(
+    0.59 + 0.11 * uniforms.warm.value,
+    0.745 - 0.05 * uniforms.warm.value,
+    0.92 - 0.15 * uniforms.storm.value - 0.24 * uniforms.warm.value,
+  );
   renderer.render(scene, camera);
 }

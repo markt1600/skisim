@@ -51,7 +51,8 @@ for (let id of ["audio", "camera", "settings", "full", "reset", "down"])
   icon(id);
 let snow = "natural",
   crowded = true,
-  snowing = false;
+  snowing = false,
+  cycling = false;
 let r,
   pos,
   dir,
@@ -479,19 +480,22 @@ async function footage() {
 
 $("settings").onclick = () => {
   dialog(
-    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">Natural · terrain and shade</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
+    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option><option>Mountain cycle</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">Natural · terrain and shade</option><option value="ice">Hard ice</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
   );
   $("footage").onclick = footage;
   $("people").selectedIndex = +!crowded;
   $("people").onchange = (e) => (crowded = !e.target.selectedIndex);
-  $("weather").selectedIndex = snowing
-    ? 3
-    : uniforms.warm.value
-      ? 1
-      : uniforms.storm.value
-        ? 2
-        : 0;
+  $("weather").selectedIndex = cycling
+    ? 4
+    : snowing
+      ? 3
+      : uniforms.warm.value
+        ? 1
+        : uniforms.storm.value
+          ? 2
+          : 0;
   $("weather").onchange = (e) => {
+    cycling = e.target.selectedIndex === 4;
     uniforms.warm.value = +(e.target.selectedIndex === 1);
     snowing = e.target.selectedIndex === 3;
     uniforms.storm.value = snowing ? 0.84 : +(e.target.selectedIndex === 2);
@@ -555,10 +559,25 @@ function finish() {
   $("again").onclick = () => start(r);
   $("more").onclick = () => picker();
 }
+const slide = V();
 function step(dt) {
   t += dt;
+  if (cycling) {
+    const phase = (t * Math.PI) / 90;
+    uniforms.storm.value = 0.92 * clamp(0.34 - 0.7 * Math.cos(phase));
+    uniforms.warm.value =
+      Math.pow(0.5 + 0.5 * Math.sin(phase), 3) * (1 - uniforms.storm.value);
+    snowing = clamp((uniforms.storm.value - 0.38) * 2);
+  }
   if (fall > 0) {
     movePeople(r, pos, pos, d, dt, crowded, 0, false);
+    const next = pos.clone().addScaledVector(slide, dt);
+    if (obstacle(pos, next)) slide.setScalar(0);
+    else {
+      pos.copy(next);
+      pos.y = H(pos.x, pos.z);
+    }
+    slide.multiplyScalar(Math.exp(-dt * (3.4 - motion.ice)));
     fall -= dt;
     if (fall <= 0) {
       seek(safe);
@@ -600,6 +619,10 @@ function step(dt) {
         d = startD + (d - startD) * fraction;
         pos.y = H(pos.x, pos.z);
       }
+      slide
+        .copy(dir)
+        .multiplyScalar(hit && !hit.skier ? 0 : Math.min(10, speed * 0.52));
+      motion.air = motion.vertical = 0;
       fall = 2.1;
       speed = 0;
       impact();
@@ -653,6 +676,7 @@ function animate(now) {
       freeze ? 0 : dt,
       reset,
       !r.line && !walk,
+      motion,
     );
     contact.slide = Math.max(contact.slide, motion.skid);
     forest(pos.x, pos.z, r);
@@ -687,6 +711,9 @@ function animate(now) {
     walk,
     freeze,
     contact,
+    r.reverse ? r.len - d : d,
+    uniforms.storm.value,
+    pos.y,
   );
   if (frame % 5 === 1 || done || reset) {
     $("speed").textContent = Math.round(speed * 3.6);

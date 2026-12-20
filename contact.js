@@ -24,15 +24,22 @@ let samples = [],
 const scale = 512 / 24;
 function stroke(a, b) {
   for (const s of [-1, 1]) {
-    const offset = s * 0.22;
+    const pressure = (1 - s * b.balance * 0.32) * (1 - 0.6 * b.ice);
+    const offset = s * (0.22 + 0.045 * b.slide);
     sheet.beginPath();
     sheet.moveTo(a.x - offset * a.dz, a.z + offset * a.dx);
     sheet.lineTo(b.x - offset * b.dz, b.z + offset * b.dx);
-    sheet.strokeStyle = "#005c00";
+    sheet.strokeStyle =
+      "rgb(0," +
+      Math.round((55 + 100 * b.powder + 43 * b.slide) * pressure) +
+      ",0)";
     sheet.lineWidth = 0.16 + b.powder * 0.13 + b.slide * 0.12;
     sheet.stroke();
     sheet.lineWidth = 0.085 + 0.079 * b.powder + b.slide * 0.12;
-    sheet.strokeStyle = "rgb(" + Math.round(120 + 110 * b.powder) + ",0,0)";
+    sheet.strokeStyle =
+      "rgb(" +
+      Math.round(Math.min(255, (120 + 110 * b.powder) * pressure)) +
+      ",0,0)";
     sheet.stroke();
   }
 }
@@ -67,6 +74,12 @@ export function clearLines() {
   centre.set(1e6, 1e6);
 }
 export const contact = {
+  leftPitch: 0,
+  rightPitch: 0,
+  chatter: 0,
+  landing: 0,
+  air: 0,
+  ice: 0,
   height: 0,
   roll: 0,
   pitch: 0,
@@ -78,7 +91,7 @@ export const contact = {
 };
 let travel = 0,
   previousHeight = 0;
-export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
+export function contactAt(p, v, speed, lean, brake, dt, reset, active, motion) {
   const c = contact;
   if (!active) {
     previous = null;
@@ -87,6 +100,9 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
     return;
   }
   if (reset) previous = null;
+  c.air = motion.air;
+  c.ice = motion.ice;
+  c.landing = motion.landing;
   const depth = snowAt(p.x, p.z);
   const sample = (forward, side) => {
     let x = p.x + v.x * forward - v.z * side,
@@ -100,6 +116,16 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
   const h = (left + right) * 0.38 + (front + back) * 0.12 - p.y;
   const k = reset ? 1 : 1 - Math.exp(-dt * 16);
   c.depth = depth;
+  c.leftPitch = mix(
+    c.leftPitch ?? 0,
+    Math.atan2(sample(0.76, -0.23) - sample(-0.76, -0.23), 1.52),
+    k,
+  );
+  c.rightPitch = mix(
+    c.rightPitch ?? 0,
+    Math.atan2(sample(0.76, 0.23) - sample(-0.76, 0.23), 1.52),
+    k,
+  );
   c.brake = mix(c.brake, brake, k);
   c.slide = clamp(c.brake * 0.9 + (Math.abs(lean) * speed) / 32);
   c.pitch = mix(c.pitch, Math.atan2(front - back, 1.56), k);
@@ -119,7 +145,8 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
       (0.15 * speed) / 15 +
         Math.abs(lean) * 0.32 +
         shock * 0.48 +
-        c.brake * 0.24,
+        c.brake * 0.24 +
+        motion.landing * 0.48,
     ),
     k,
   );
@@ -139,6 +166,10 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
   );
   if (Math.max(Math.abs(centre.x - p.x), Math.abs(centre.y - p.z)) > 6)
     recenter(p);
+  if (motion.air > 0.025) {
+    previous = null;
+    return;
+  }
   let move = previous ? Math.hypot(p.x - previous.x, p.z - previous.z) : 0;
   if (previous && move < (mobile ? 0.28 : 0.13)) return;
   const q = {
@@ -148,6 +179,8 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
     dz: v.z,
     slide: c.slide,
     powder: depth,
+    balance: motion.balance,
+    ice: motion.ice,
     join: !!previous && move < 12,
   };
   if (q.join) {
@@ -156,5 +189,5 @@ export function contactAt(p, v, speed, lean, brake, dt, reset, active) {
   }
   samples.push(q);
   previous = q;
-  if (samples.length > 6000) samples.splice(0, 1000);
+  if (samples.length > 65000) samples.splice(0, 2000);
 }

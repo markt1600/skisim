@@ -81,6 +81,32 @@ try {
       }
       tests.push([label, result]);
     }
+    const crest = createMotion(V(0, 0, -1));
+    const neutral = { edge: 0, brake: 0, tuck: 0 };
+    let air = 0,
+      landing = 0;
+    for (let i = 0; i < 100; i++) {
+      glide(crest, V(), 16, neutral, 0.02, 0, {
+        gx: 0,
+        gz: 0,
+        curvature: i < 5 ? -0.11 : 0,
+      });
+      air = Math.max(air, crest.air);
+      landing = Math.max(landing, crest.landing);
+    }
+    if (!(air > 0.05 && air < 1.8 && landing > 0.2 && crest.air === 0))
+      throw Error("Crest and landing");
+    const angles = [0, 1].map((ice) => {
+      const m = createMotion(V(0, 0, -1));
+      for (let i = 0; i < 60; i++)
+        glide(m, V(), 17, { ...neutral, edge: 1 }, 1 / 60, 0, {
+          gx: 0,
+          gz: 0,
+          ice,
+        });
+      return m.yaw;
+    });
+    if (!(angles[1] < angles[0] * 0.7)) throw Error("Edge grip on ice");
     let descents = [];
     for (let name of [
       "Peak to Creek Lower",

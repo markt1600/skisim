@@ -72,12 +72,34 @@ export function impact(freq = 80, volume = 0.7, duration = 0.35) {
   o.start();
   o.stop(t + duration);
 }
-let step = -1;
-export function sound(t, speed, turn, rough, ride, walk, paused, contact) {
+let step = -1,
+  lastLanding = 0;
+export function sound(
+  t,
+  speed,
+  turn,
+  rough,
+  ride,
+  walk,
+  paused,
+  contact,
+  d,
+  storm,
+  height,
+) {
   if (!ctx) return;
   let v = Math.min(1.35, speed / 18),
     u = Math.min(1.25, Math.abs(turn) + contact.brake * 0.82),
     x = ctx.currentTime;
+  const grip = contact.air > 0.025 ? 0 : 1,
+    ice = contact.ice || 0;
+  const wind =
+    (0.025 + storm * 0.12 + Math.max(0, height - 1350) * 0.000074) *
+    (1 + 0.34 * Math.sin(0.88 * t) + 0.16 * Math.cos(2.51 * t));
+  const tower = ride
+    ? Math.min(...ride.spans.map((s) => Math.abs(s - d)))
+    : Infinity;
+  const roller = Math.max(0, 1 - tower / 6);
   const flex = contact.shock,
     powder = contact.depth;
   function channel(i, g, hz, rate = 1) {
@@ -90,7 +112,7 @@ export function sound(t, speed, turn, rough, ride, walk, paused, contact) {
     let side = i ? 1 : -1;
     channel(
       i,
-      (0.07 + 0.6 * v * v) * (0.92 + Math.sin(t * 2 + i) * 0.08),
+      (wind + 0.045 + 0.6 * v * v) * (0.92 + Math.sin(t * 2 + i) * 0.08),
       160 + v * 410 + side * turn * 60,
       0.7 + v * 0.4,
     );
@@ -98,8 +120,12 @@ export function sound(t, speed, turn, rough, ride, walk, paused, contact) {
       i + 2,
       ride || walk
         ? 0
-        : (0.065 + rough * 0.084 + u * 0.13) * v * (1 - side * turn * 0.5),
-      (1200 + v * 1800 - rough * 900) * (1 - 0.22 * powder) + flex * 740,
+        : grip *
+            (0.065 + ice * 0.052 + rough * 0.084 + u * 0.13) *
+            v *
+            (1 - side * turn * 0.5),
+      (1200 + ice * 1450 + v * 1800 - rough * 900) * (1 - 0.22 * powder) +
+        flex * 740,
       0.55 + 0.7 * v,
     );
   }
@@ -109,22 +135,32 @@ export function sound(t, speed, turn, rough, ride, walk, paused, contact) {
       ? 0
       : walk
         ? 0.25 * Math.pow(Math.max(0, Math.cos(t * 11)), 4)
-        : 0.32 * v * (0.55 + rough + u + flex * 1.5),
+        : grip * 0.32 * v * (0.55 + rough + u + flex * 1.5),
     350 + 230 * v,
   );
   channel(
     5,
-    ride ? 0.21 : 0.012 * v,
-    ride ? 124 + Math.sin(t * 4) * 3 : 660 + v * 310,
+    ride ? 0.16 + roller * 0.39 : 0.012 * v,
+    ride ? 124 + roller * 29 + Math.sin(t * 4) * 3 : 660 + v * 310,
   );
   channel(
     6,
-    ride || walk ? 0 : (u * u * 0.085 + flex * 0.055) * v * (1 - 0.69 * powder),
+    ride || walk
+      ? 0
+      : grip *
+          (ice * (0.027 + u * 0.18) + u * u * 0.085 + flex * 0.055) *
+          v *
+          (1 - 0.69 * powder),
     3500 + 1250 * u + flex * 1300,
   );
-  let k = Math.floor(t * (walk ? 1.75 : ride ? 0.48 : 0));
-  if (!paused && k !== step && (walk || ride))
-    impact(walk ? 155 : 92, walk ? 0.095 : 0.06, 0.19);
+  const landing = contact.landing || 0;
+  if (!paused && landing > 0.24 && landing > lastLanding + 0.12)
+    impact(98, 0.22 * landing, 0.24);
+  lastLanding = landing;
+  channels[6].p.pan.setTargetAtTime(-0.7 * turn, x, 0.06);
+  let k = ride ? Math.floor(d / 0.76) : Math.floor(t * (walk ? 1.75 : 0));
+  if (!paused && k !== step && (walk || roller > 0))
+    impact(walk ? 155 : 92, walk ? 0.095 : 0.11 * roller, 0.19);
   step = k;
 }
 

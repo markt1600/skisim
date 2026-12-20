@@ -168,6 +168,7 @@ export const lifts = (await (await fetch("/lifts.json")).json())
     return {
       name,
       peak,
+      spans,
       gondola,
       len,
       at,

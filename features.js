@@ -10,7 +10,7 @@ function outcrop(group, r, side, from, to, scale, setback) {
     index = [],
     color = [];
   let previous;
-  const count = Math.ceil((to - from) / 0.92);
+  const count = Math.ceil((to - from) / 0.55);
   for (let i = 0; i <= count; i++) {
     const t = i / count,
       d = from + (to - from) * t,
@@ -25,12 +25,16 @@ function outcrop(group, r, side, from, to, scale, setback) {
     // and the snow lip are visual estimates below the resolution of the DEM.
     const at = (w) => H(p.x - axis.z * side * w, p.z + axis.x * side * w);
     const rise = Math.max(0, at(edge + 13) - at(edge));
+    const ledge = Math.max(
+      -1,
+      Math.min(1, at(edge + 5) - 0.5 * (at(edge) + at(edge + 10))),
+    );
     const height =
-      (0.78 * scale + Math.min(scale * 0.43, rise * 0.63)) *
+      (ledge * 0.65 + 0.78 * scale + Math.min(scale * 0.43, rise * 0.63)) *
       (0.83 + 0.12 * Math.sin(d * 0.16) + 0.07 * Math.sin(d * 0.89)) *
       Math.min(1, Math.sin(t * Math.PI) * 4);
-    for (let j = 0; j <= 12; j++) {
-      const f = j <= 8 ? j / 8 : (12 - j) / 4;
+    for (let j = 0; j <= 20; j++) {
+      const f = j <= 16 ? j / 16 : (20 - j) / 4;
       const layer =
         Math.cos(d * 0.37 + f * 3.4) * 0.51 +
         Math.sin(d * 1.64 + f * 14) * 0.25;
@@ -39,8 +43,9 @@ function outcrop(group, r, side, from, to, scale, setback) {
         (edge +
           0.23 * Math.floor(f * 5) +
           0.28 * Math.sin(d * 0.19 + Math.floor(f * 5)) +
-          (j <= 8 ? f * 0.16 : 0.16 + (1 - f) * 0.89) * scale +
-          layer);
+          (j <= 16 ? f * 0.16 : 0.16 + (1 - f) * 0.89) * scale +
+          layer -
+          0.29 * Math.pow(Math.abs(Math.cos(0.91 * d + f * 1.28)), 18));
       const x = p.x - axis.z * offset,
         z = p.z + axis.x * offset;
       const bedding =
@@ -55,8 +60,8 @@ function outcrop(group, r, side, from, to, scale, setback) {
       uv.push(d / 9 + 0.07 * f, y / 9);
       const a = 0.7 + layer * 0.19 + 0.1 * Math.cos(2 * y);
       color.push(a * 0.57, a * 0.85, a * 1.23);
-      const n = i * 13 + j;
-      if (i && j) index.push(n - 14, n - 1, n, n - 14, n, n - 13);
+      const n = i * 21 + j;
+      if (i && j) index.push(n - 22, n - 1, n, n - 22, n, n - 21);
     }
   }
   const geo = new T.BufferGeometry();
