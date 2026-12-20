@@ -24,6 +24,114 @@ async function page(options = {}) {
 }
 try {
   let p = await page();
+  const motionReport = await p.evaluate(async () => {
+    let { advance, createMotion, glide } = await import("/dynamics.js"),
+      { V, surfaceFor, H } = await import("/mountain.js"),
+      { runs } = await import("/routes.js");
+    let tests = [];
+    for (let [label, depth, tuck, brake, edge] of [
+      ["coast", 0, 0, 0, 0],
+      ["powder", 1, 0, 0, 0],
+      ["brake", 0, 0, 1, 0],
+      ["tuck", 0, 1, 0, 0],
+      ["hold", 0, 0, 0, 1],
+    ]) {
+      let state = createMotion(V(0, 0, -1)),
+        speed = 13,
+        result = [];
+      for (let i = 1; i <= 240; i++) {
+        speed = glide(state, V(), speed, { edge, tuck, brake }, 1 / 60, depth, {
+          gx: 0,
+          gz: 0.27,
+        }).speed;
+        if ([6, 60, 240].includes(i))
+          result.push(
+            [speed, state.yaw, state.roll, state.skid].map(
+              (a) => +a.toFixed(2),
+            ),
+          );
+      }
+      tests.push([label, result]);
+    }
+    let descents = [];
+    for (let name of [
+      "Peak to Creek Lower",
+      "The Saddle",
+      "Pony Trail Upper",
+      "Cloud Nine Upper",
+      "Mountain Star",
+      "Burnt Stew Trail Upper",
+      "Jersey Cream Upper",
+    ]) {
+      let r = runs.find((r) => r.name === name);
+      surfaceFor(r);
+      let d = 0,
+        pos = r.at(0),
+        speed = 5,
+        state = createMotion(r.dir(0)),
+        i = 0,
+        fast = 0,
+        turns = 0,
+        old = 0,
+        jump = 0,
+        jolt = 0,
+        guard = 0;
+      while (d < r.len - 0.2 && i < 36000) {
+        let last = pos.clone(),
+          yaw = state.yaw;
+        ({ d, pos, speed } = advance(
+          state,
+          r,
+          pos,
+          d,
+          speed,
+          true,
+          {},
+          0.025,
+          1,
+        ));
+        if (state.roll * old < 0) turns++;
+        old = state.roll;
+        fast = Math.max(fast, speed);
+        jump = Math.max(jump, pos.distanceTo(last));
+        jolt = Math.max(jolt, Math.abs(state.yaw - yaw));
+        i++;
+      }
+      descents.push([
+        name,
+        r.len | 0,
+        (i * 0.025) | 0,
+        fast.toFixed(1),
+        turns,
+        jump.toFixed(2),
+        jolt.toFixed(2),
+      ]);
+    }
+    surfaceFor(runs.find((r) => r.name === "Peak to Creek Lower"));
+    return { tests, descents };
+  });
+  const [coast, powder, brake, tuck, hold] = motionReport.tests.map(
+    (x) => x[1],
+  );
+  assert(
+    tuck[2][0] > coast[2][0] && coast[2][0] > powder[2][0] && brake[2][0] === 0,
+  );
+  assert(
+    hold[0][2] > 0 && hold[0][2] < 0.6 && hold[1][1] > 0.25 && hold[1][3] > 0.1,
+  );
+  for (const [name, , seconds, , turns] of motionReport.descents)
+    assert(seconds < 900 && turns > 1, name);
+  console.log(
+    "Motion checks passed",
+    motionReport.descents.length,
+    "Auto descents",
+  );
+  await p.click("#settings");
+  await p.click("#footage");
+  await p.fill("#find", "Mountain Star");
+  await p.waitForSelector('#footList a[href*="G3DauznGXa4"]');
+  await p.click(".close");
+
   let report = await p.evaluate(async () => {
     const { runs } = await import("/routes.js"),
       { lifts } = await import("/lifts.js"),

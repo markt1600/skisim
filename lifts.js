@@ -1,5 +1,5 @@
 import * as T from "three";
-import { scene, H, V, mix, clamp } from "./mountain";
+import { scene, canvas, H, V, mix, clamp } from "./mountain";
 import { box, batch, place } from "./objects";
 const chair = new T.Group(),
   cabin = new T.Group(),
@@ -33,6 +33,71 @@ box(station, 0x193044, 0, 0, 0, 10, 2.6, 17);
 box(station, red, 0, -1.25, 0, 10.15, 0.31, 17.15);
 box(station, 0xe5f1fe, 0, 1.45, 0, 10.25, 0.4, 17.25);
 for (let x of [-4, 4]) box(station, steel, x, -4, 0, 0.62, 9, 0.62);
+// The two long glass halls have through openings at cable elevation.
+const hall = new T.Group();
+const slab = (...a) => box(hall, ...a);
+slab(0x64717a, 0, -6.5, 0, 24, 1, 46);
+slab(0x505c61, 0, 4, 0, 24, 6.6, 46);
+slab(0xeff6ff, 0, 7.57, 0, 24.55, 0.6, 46.6);
+for (const s of [-1, 1]) {
+  slab(0x42647b, s * 12, 3.9, 0, 0.21, 6.5, 46);
+  slab(0x233340, s * 12, -0.54, 0, 0.19, 2.35, 46);
+  slab(0xaeb2ad, s * 12, -2, 0, 0.35, 0.49, 46);
+  for (let h = 1; h <= 7; h += 1.5)
+    slab(0x8395a1, s * 12.14, h, 0, 0.07, 0.08, 46);
+  for (let j = -22; j <= 22; j += 2) {
+    slab(0x89979b, s * 12.12, -0.54, j, 0.13, 2.7, 0.09);
+    if (j % 4 === 0) slab(0x6f7d85, s * 12.12, 4, j, 0.08, 6.4, 0.065);
+  }
+  for (let z of [-22, -12, 0, 12, 22]) {
+    slab(0x858888, s * 10, -7, z, 1.1, 14, 1.05);
+    slab(0x555e62, s * 9.8, -1, z, 0.42, 3, 1.1);
+  }
+  slab(0x526f80, 0, 4, s * 23, 24, 0.0 + 6.45, 0.14);
+  for (let j = -10; j <= 10; j += 2)
+    slab(0x90a0a4, j, 3.95, s * 23.1, 0.065, 6.5, 0.08);
+  slab(0x828580, s * 8.93, -2.65, 0, 5.9, 6.8, 45.9);
+  slab(0x353c43, s * 6.01, -1.18, 0, 0.22, 4.2, 45.9);
+  slab(0xf6ecda, s * 5.84, -0.78, 0, 0.094, 0.13, 45.65);
+}
+const peakHalls = batch(hall, 2);
+const lettering = canvas(768, 96);
+lettering.fillStyle = "#1b2833";
+lettering.fillRect(0, 0, 768, 96);
+lettering.fillStyle = "#a7222c";
+lettering.fillRect(0, 0, 305, 96);
+lettering.font = "italic 800 84px Arial";
+lettering.fillStyle = "white";
+lettering.fillText("PEAK 2 PEAK", 76, 78, 630);
+const panelMap = new T.CanvasTexture(lettering.canvas);
+panelMap.colorSpace = T.SRGBColorSpace;
+function peakTerminal(q, h, yaw) {
+  place(peakHalls, q.x, h, q.z, yaw);
+  for (const side of [-1, 1]) {
+    const sign = new T.Mesh(
+      new T.PlaneGeometry(8, 1),
+      new T.MeshBasicMaterial({ map: panelMap }),
+    );
+    sign.rotation.y = yaw + side * Math.PI * 0.5;
+    sign.position.set(
+      q.x + side * 12.25 * Math.cos(yaw),
+      h + 4.15,
+      q.z - side * 12.25 * Math.sin(yaw),
+    );
+    scene.add(sign);
+  }
+}
+for (const s of [-1, 1]) {
+  box(station, 0xb6bbbe, s * 4.99, 0.14, 0, 0.12, 2.34, 16.97);
+  for (let j = -7; j <= 7; j += 2)
+    box(station, glass, s * 5.07, 0.2, j, 0.08, 1.41, 1.83);
+  box(station, glass, 0, 0.11, s * 8.54, 6.94, 1.57, 0.115);
+  box(station, 0xe48b32, s * 4, -6.26, 0, 1.05, 2.85, 1.05);
+  for (let j = -2; j <= 2; j++) {
+    box(tower, 0x39424a, s * 2.55, -0.49, j * 0.87, 0.41, 0.53, 0.61);
+  }
+}
+
 let chairs = batch(chair, 3000),
   cabins = batch(cabin, 2000),
   tops = batch(tower, 800),
@@ -63,7 +128,10 @@ export const lifts = (await (await fetch("/lifts.json")).json())
         base = H(q.x, q.z),
         end = i === 0 || i === spans.length - 1;
       let h = base + (end ? 7 : peak ? 52 : gondola ? 22 : 19);
-      if (end) place(terminals, q.x, h, q.z, yaw);
+      if (end && peak) {
+        const centre = i === 0 ? V(-222, h, 1740) : V(3031, h, -1179);
+        peakTerminal(centre, h, yaw);
+      } else if (end) place(terminals, q.x, h, q.z, yaw);
       else {
         place(tops, q.x, h, q.z, yaw);
         let t = new T.Mesh(

@@ -1,7 +1,10 @@
+import { nearFir, resetFirs } from "./fir";
 import { homes as plots } from "./village";
 import * as T from "three";
 import {
   mobile,
+  canopyAt,
+  roofs,
   scene,
   H,
   V,
@@ -149,10 +152,13 @@ export function refresh() {
   tx = 99999;
 }
 export function forest(x, z, r) {
-  if (Math.hypot(x - tx, z - tz) < 43) return;
+  if (Math.hypot(x - tx, z - tz) < (mobile ? 20 : 30)) return;
   tx = x;
   tz = z;
   trees = [];
+  resetFirs();
+  for (const [a, b, height, style] of gardens)
+    nearFir(a, H(a, b), b, height, b, style, Math.hypot(x - a, z - b), place);
   forests.forEach((m) => (m.count = 0));
   for (let i = Math.floor(x / 5) - 82; i <= Math.floor(x / 5) + 82; i++)
     for (let j = Math.floor(z / 5) - 82; j <= Math.floor(z / 5) + 82; j++) {
@@ -194,15 +200,12 @@ export function forest(x, z, r) {
         ((a - 150) ** 2 + (b + 3250) ** 2 < 31000 && accessRoute?.clear(a, b))
       )
         continue;
-      let size = (7 + hash(j, i - 19) * 15) * clamp((2030 - h) / 280, 0.24, 1);
-      place(
-        forests[Math.floor(hash(i, j + 3) * 3)],
-        a,
-        h - 1.6,
-        b,
-        hash(i - 3, j) * 3,
-        size,
-      );
+      let size = (9 + hash(j, i - 19) * 19) * clamp((2080 - h) / 325, 0.24, 1);
+      const height = canopyAt(a, b);
+      if (height > 6) size = clamp(height, 7, 33);
+      const variant = Math.floor(hash(i, j + 3) * 3);
+      if (!nearFir(a, h, b, size, hash(i - 3, j) * 3, variant, dist, place))
+        place(forests[variant], a, h - 1.6, b, hash(i - 3, j) * 3, size);
       if (dist < 200) trees.push([a, b, size]);
     }
   shadows(x, z, trees);
@@ -212,7 +215,7 @@ export function collision(x, z) {
     ([a, b]) => Math.abs(x - a) < 0.83 && Math.abs(z - b) < 0.83,
   );
 }
-export function sign(name, color) {
+export function sign(name, color, rating) {
   let c = canvas(1024, 192);
   c.fillStyle = "white";
   c.fillRect(0, 0, 1024, 192);
@@ -220,7 +223,15 @@ export function sign(name, color) {
   c.fillRect(7, 7, 1010, 178);
   c.fillStyle = "white";
   c.font = "bold 85px Arial";
-  c.fillText(name, 42, 126, 820);
+  c.fillRect(23, 24, 144, 144);
+  c.fillStyle = color;
+  c.font = "bold 108px Arial";
+  c.textAlign = "center";
+  c.fillText(["", "●", "■", "◆", "◆◆", "▲"][rating], 95, 131, 130);
+  c.textAlign = "left";
+  c.fillStyle = "white";
+  c.font = "bold 80px Arial";
+  c.fillText(name, 187, 126, 683);
   c.fillText("↑", 910, 120);
   let tex = new T.CanvasTexture(c.canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -235,38 +246,205 @@ export function sign(name, color) {
   box(g, 0xeef7ff, 0, 2.57, 0, 3.7, 0.08, 0.21);
   return g;
 }
-const house = new T.Group();
-box(house, 0x626651, 0, 1.5, 0, 7.6, 8, 9);
-for (let x = -3.7; x < 3.8; x += 0.23)
-  box(house, 0x4e584a, x, 2, 4.51, 0.04, 7, 0.04);
-for (let s of [-1, 1]) {
-  box(house, 0x50382b, s * 2.1, 6.51, 0, 5.4, 0.36, 10.4, -s * 0.54);
-  box(house, 0xe6f1ff, s * 2.1, 6.77, 0, 5.5, 0.36, 10.5, -s * 0.54);
-  box(house, 0x53351e, s * 1.4, 1.37, 5.7, 0.19, 3.5, 0.2);
-  box(house, 0x53351e, s * 1.1, 3.72, 5.2, 2.76, 0.22, 2.7, -s * 0.53);
-  box(house, 0xedf6ff, s * 1.1, 3.94, 5.2, 2.86, 0.28, 2.79, -s * 0.53);
-  for (let y of [1.48, 4.55]) {
-    box(house, 0x976c42, s * 2.47, y, 4.56, 1.56, 1.8, 0.13);
-    box(house, 0x273d4c, s * 2.47, y, 4.65, 1.27, 1.54, 0.09);
-    box(house, 0xdfd8ca, s * 2.47, y, 4.72, 1.27, 0.055, 0.05);
+// Vertical board and batten, square clerestories and braced cedar
+// porticos from the Mountain Star exterior photographs.
+function townhouse(variant) {
+  const g = new T.Group(),
+    part = (...args) => box(g, ...args);
+  const siding = [0x87856c, 0x777a67, 0x93917a][variant],
+    cedar = 0x916034,
+    trim = 0x704223,
+    snow = 0xe4eff9;
+  part(siding, 0, 1.45, 0, 7.61, 8.2, 9);
+  for (let i = 0; i < 28; i++) {
+    const width = 7.61 - i * 0.271;
+    part(siding, 0, 5.5 + i * 0.099, 0, width, 0.11, 9);
   }
+  for (let s of [-1, 1]) {
+    for (let i = 0; i < 44; i++) {
+      let x = (i - 21.5) * 0.173,
+        h = 8.03 - Math.abs(x) * 0.78;
+      part(
+        i % 4 === 0 ? 0x716e56 : 0x797866,
+        x,
+        (h - 2.2) / 2,
+        s * 4.52,
+        0.034,
+        h + 2.2,
+        0.045,
+      );
+    }
+    for (let i = 0; i < 48; i++)
+      part(0x73725e, s * 3.819, 1.84, (i - 23.5) * 0.187, 0.045, 7.45, 0.037);
+    part(trim, s * 3.76, 2.47, 4.56, 0.15, 6.3, 0.15);
+    part(0x555246, s * 3.83, -0.43, 0, 0.11, 1.56, 9);
+  }
+  function gable(x, y, z, w, depth) {
+    const rise = w * 0.76,
+      angle = Math.atan(0.76),
+      span = Math.hypot(w, rise);
+    for (const side of [-1, 1]) {
+      const a = -side * angle,
+        mid = x + side * w * 0.5;
+      part(0x433428, mid, y + rise * 0.5, z, span + 0.08, 0.25, depth, a);
+      part(
+        snow,
+        mid,
+        y + rise * 0.5 + 0.235,
+        z,
+        span + 0.11,
+        0.28,
+        depth + 0.07,
+        a,
+      );
+      const f = z + depth * 0.5;
+      part(cedar, mid, y + rise * 0.5 - 0.04, f, span + 0.04, 0.185, 0.16, a);
+      part(
+        trim,
+        x + side * w * 0.29,
+        y + rise * 0.38,
+        f - 0.1,
+        w * 0.52,
+        0.13,
+        0.16,
+        -a * 0.62,
+      );
+      part(
+        cedar,
+        x + side * w * 0.76,
+        y + rise * 0.11,
+        f - 0.18,
+        0.16,
+        0.17,
+        0.38,
+      );
+    }
+    part(cedar, x, y + rise * 0.68, z + depth * 0.5, 0.14, rise * 0.73, 0.19);
+    part(
+      trim,
+      x,
+      y + rise * 0.35,
+      z + depth * 0.5 - 0.11,
+      w * 1.25,
+      0.155,
+      0.2,
+    );
+  }
+  gable(0, 5.33, 0, 4.03, 10.27);
+  const door = variant === 1 ? -0.82 : 0.66;
+  gable(door, 2.49, 5.53, variant === 2 ? 1.98 : 1.68, 2.8);
+  part(0x413726, door, 1.28, 4.6, 1.67, 2.66, 0.24);
+  for (let i = 0; i < 10; i++)
+    part(
+      i % 2 ? 0x905328 : 0x85512e,
+      door + (i - 4.5) * 0.124,
+      1.22,
+      4.75,
+      0.12,
+      2.41,
+      0.067,
+    );
+  part(0xd3ba82, door + 0.48, 1.13, 4.84, 0.05, 0.27, 0.08);
+  for (let s of [-1, 1]) {
+    let x = door + s * 1.22;
+    part(cedar, x, 1.24, 6.48, 0.21, 3.18, 0.23);
+    part(trim, x - s * 0.24, 2.43, 6.49, 0.135, 0.91, 0.17, -s * 0.71);
+    part(0x524f47, x, 0.17, 6.48, 0.39, 0.74, 0.39);
+  }
+  for (let j = 0; j < 3; j++)
+    part(0x6f655a, door, -0.09 * j, 5.48 + j * 0.37, 2.71, 0.18, 2.36);
+  part(0x2e2520, door - 0.91, 1.88, 4.69, 0.24, 0.45, 0.21);
+  part(0xffd68e, door - 0.91, 1.88, 4.81, 0.18, 0.31, 0.1);
+  function pane(x, y, z, w, h, rot = 0) {
+    const frame = new T.Group();
+    const add = (col, u, v, d, a, b, c) => box(frame, col, u, v, d, a, b, c);
+    add(trim, 0, 0, 0, w + 0.24, h + 0.24, 0.15);
+    add(0xc9bdae, 0, 0, 0.073, w + 0.058, h + 0.058, 0.08);
+    for (let i of [-1, 1])
+      for (let j of [-1, 1])
+        add(
+          j > 0 ? 0x4b687e : 0x213441,
+          i * w * 0.25,
+          j * h * 0.25,
+          0.121,
+          w * 0.5 - 0.048,
+          h * 0.5 - 0.048,
+          0.035,
+        );
+    add(snow, 0, -h * 0.5 - 0.054, 0.115, w + 0.31, 0.078, 0.25);
+    frame.position.set(x, y, z);
+    frame.rotation.y = rot;
+    g.add(frame);
+  }
+  pane(-Math.sign(door) * 2.39, 1.64, 4.61, 1.56, 1.8);
+  pane(
+    -door * 0.35,
+    6.05,
+    4.61,
+    variant === 1 ? 1.32 : 0.68,
+    variant === 1 ? 1.16 : 0.68,
+  );
+  for (let s of [-1, 1]) {
+    pane(s * 2.75, 4.26, 4.59, 0.69, 0.82);
+    for (let y of [1.6, 4.23])
+      for (let z of [-2.69, 2.45])
+        pane(s * 3.88, y, z, 1.56, 1.42, (s * Math.PI) / 2);
+  }
+  part(0x655e52, 1.74, 7.49, -1.51, 0.82, 2.41, 0.84);
+  part(0x373738, 1.74, 8.71, -1.51, 1.02, 0.16, 1.02);
+  part(snow, 1.74, 8.84, -1.51, 1.06, 0.12, 1.06);
+  return batch(g, 120);
 }
-for (let i = 0; i < 13; i++)
-  box(house, 0x626651, 0, 5.57 + i * 0.17, 0, 7.5 - i * 0.56, 0.18, 9);
-box(house, 0x453324, 0, 1.2, 4.6, 1.7, 2.6, 0.2);
-box(house, 0x333735, 2, 7, -1, 0.76, 2, 0.77);
 let accessRoute;
-const homes = batch(house, 120);
+const gardens = [];
+const homes = [0, 1, 2].map(townhouse);
+for (const h of homes) {
+  h.frustumCulled = true;
+}
+
 export function neighborhood(r) {
   accessRoute = r;
-  homes.count = 0;
+  gardens.length = 0;
+  for (const h of homes) {
+    h.count = 0;
+    h.boundingSphere = null;
+  }
   for (let [cx, cz, angle, n, w, l] of plots) {
     let yaw = angle + Math.PI;
     for (let j = 0; j < n; j++) {
       let offset = ((j - (n - 1) * 0.5) * l) / n;
       let x = cx + Math.cos(yaw) * offset,
         z = cz - Math.sin(yaw) * offset;
-      place(homes, x, H(x, z), z, yaw, l / n / 7.65);
+      const h = homes[(j + Math.floor(Math.abs(cx))) % 3];
+      const base = H(x + Math.sin(yaw) * 5, z + Math.cos(yaw) * 5);
+      place(h, x, base + 0.23, z, yaw, l / n / 7.65);
+      roofs.push([
+        x,
+        z,
+        base + 6.66,
+        [
+          [-1, -1],
+          [-1, 1],
+          [1, 1],
+          [1, -1],
+        ].map(([a, b]) => [
+          x + ((a * l) / n) * 0.51 * Math.cos(yaw) + b * 5 * Math.sin(yaw),
+          z - ((a * l) / n) * 0.51 * Math.sin(yaw) + b * 5 * Math.cos(yaw),
+        ]),
+      ]);
+      for (let k = 0; k < 3; k++) {
+        const dx = ((3.18 + k * 0.33) * l) / n / 7.65,
+          dz = 5.4 + k * 0.48;
+        const a = x + Math.cos(yaw) * dx + Math.sin(yaw) * dz,
+          b = z - Math.sin(yaw) * dx + Math.cos(yaw) * dz;
+        if (Math.abs(r.surface(a, b)[0]) > 3.1)
+          gardens.push([
+            a,
+            b,
+            k === 0 ? 2.6 + hash(j, cx) * 2.5 : 1.1 + hash(k, x),
+            k,
+          ]);
+      }
     }
   }
 }
@@ -287,7 +465,7 @@ export function markers(r) {
       place(poles, x, H(x, z), z);
     }
   }
-  for (let d of r.star ? [10, r.walk - 5, r.merge - 5] : [24]) {
+  for (let d of r.star ? [] : [24]) {
     let p = r.at(d),
       v = r.dir(d),
       s = sign(
@@ -299,9 +477,10 @@ export function markers(r) {
               : "Lower Merlin’s"
           : r.name,
         ["", "#008458", "#0061b8", "#171f2a", "#111923", "#ea6816"][r.d],
+        r.d,
       );
-    let x = p.x - v.z * Math.min(5, r.width(d)),
-      z = p.z + v.x * Math.min(5, r.width(d));
+    let x = p.x - v.z * Math.min(r.star ? 5 : 10, r.width(d) * 0.82),
+      z = p.z + v.x * Math.min(r.star ? 5 : 10, r.width(d) * 0.82);
     s.position.set(x, H(x, z), z);
     s.rotation.y = Math.atan2(-v.x, -v.z);
     g.add(s);

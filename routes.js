@@ -46,30 +46,31 @@ export function path(r) {
     let q = r.at(d),
       key = Math.floor(q.x / 20) + Math.floor(q.z / 20) * 10000;
     if (!bins.has(key)) bins.set(key, []);
-    bins.get(key).push([q.x, q.z, d]);
+    const v = r.dir(d);
+    bins.get(key).push([q.x, q.z, d, v.x, v.z]);
   }
   r.surface = (x, z) => {
     let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000,
       best = 2400,
-      along = 0;
+      point = null;
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++) {
         let pts = bins.get(k + a + b * 10000);
         if (pts)
-          for (let [u, v, d] of pts) {
+          for (let entry of pts) {
+            let [u, v] = entry;
             let ds = (u - x) ** 2 + (v - z) ** 2;
             if (ds < best) {
               best = ds;
-              along = d;
+              point = entry;
             }
           }
       }
     if (best > 1500) return [50, 0, 0];
-    let p = r.at(along),
-      v = r.dir(along),
-      u = x - p.x,
-      w = z - p.z;
-    return [v.x * w - v.z * u, along + u * v.x + w * v.z, r.width(along)];
+    const [px, pz, along, vx, vz] = point,
+      u = x - px,
+      w = z - pz;
+    return [vx * w - vz * u, along + u * vx + w * vz, r.width(along)];
   };
   r.clear = (x, z) => {
     let k = Math.floor(x / 20) + Math.floor(z / 20) * 10000;

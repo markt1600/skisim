@@ -73,11 +73,13 @@ export function impact(freq = 80, volume = 0.7, duration = 0.35) {
   o.stop(t + duration);
 }
 let step = -1;
-export function sound(t, speed, turn, rough, ride, walk, paused) {
+export function sound(t, speed, turn, rough, ride, walk, paused, contact) {
   if (!ctx) return;
   let v = Math.min(1.35, speed / 18),
-    u = Math.abs(turn),
+    u = Math.min(1.25, Math.abs(turn) + contact.brake * 0.82),
     x = ctx.currentTime;
+  const flex = contact.shock,
+    powder = contact.depth;
   function channel(i, g, hz, rate = 1) {
     let a = channels[i];
     a.g.gain.setTargetAtTime(paused ? 0 : g, x, 0.08);
@@ -97,7 +99,7 @@ export function sound(t, speed, turn, rough, ride, walk, paused) {
       ride || walk
         ? 0
         : (0.065 + rough * 0.084 + u * 0.13) * v * (1 - side * turn * 0.5),
-      1200 + v * 1800 - rough * 900,
+      (1200 + v * 1800 - rough * 900) * (1 - 0.22 * powder) + flex * 740,
       0.55 + 0.7 * v,
     );
   }
@@ -107,7 +109,7 @@ export function sound(t, speed, turn, rough, ride, walk, paused) {
       ? 0
       : walk
         ? 0.25 * Math.pow(Math.max(0, Math.cos(t * 11)), 4)
-        : 0.32 * v * (0.55 + rough + u),
+        : 0.32 * v * (0.55 + rough + u + flex * 1.5),
     350 + 230 * v,
   );
   channel(
@@ -115,9 +117,40 @@ export function sound(t, speed, turn, rough, ride, walk, paused) {
     ride ? 0.21 : 0.012 * v,
     ride ? 124 + Math.sin(t * 4) * 3 : 660 + v * 310,
   );
-  channel(6, ride || walk ? 0 : u * u * 0.075 * v, 4100 + 1250 * u);
+  channel(
+    6,
+    ride || walk ? 0 : (u * u * 0.085 + flex * 0.055) * v * (1 - 0.69 * powder),
+    3500 + 1250 * u + flex * 1300,
+  );
   let k = Math.floor(t * (walk ? 1.75 : ride ? 0.48 : 0));
   if (!paused && k !== step && (walk || ride))
     impact(walk ? 155 : 92, walk ? 0.095 : 0.06, 0.19);
   step = k;
+}
+
+// A short band-limited swish, panned to the overtaking side.
+export function passing(side, relative) {
+  if (!ctx || !enabled) return;
+  const src = ctx.createBufferSource(),
+    filter = ctx.createBiquadFilter(),
+    vol = ctx.createGain(),
+    pan = ctx.createStereoPanner();
+  const t = ctx.currentTime,
+    duration = Math.min(1.55, 7 / relative);
+  src.buffer = channels[3].src.buffer;
+  filter.type = "bandpass";
+  filter.Q.value = 0.52;
+  filter.frequency.setValueAtTime(2500, t);
+  filter.frequency.exponentialRampToValueAtTime(580, t + duration);
+  vol.gain.setValueAtTime(0.0001, t);
+  vol.gain.exponentialRampToValueAtTime(
+    Math.min(0.36, 0.035 * relative),
+    t + duration * 0.32,
+  );
+  vol.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  pan.pan.value = side * 0.76;
+  src.connect(filter).connect(vol).connect(pan).connect(master);
+  pan.connect(echo);
+  src.start(t);
+  src.stop(t + duration);
 }

@@ -5,7 +5,8 @@ let html = read("index.html");
 let files = {};
 for (const name of readdirSync("public")) {
   let type = {
-    txt: "text/plain", json: "application/json",
+    txt: "text/plain",
+    json: "application/json",
     png: "image/png",
     webp: "image/webp",
     bin: "application/octet-stream",
@@ -35,4 +36,3 @@ writeFileSync(
     () => '<script type="module">' + prelude + js + "</script></body>",
   ),
 );
-

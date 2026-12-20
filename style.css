@@ -582,3 +582,19 @@ body.compact.manual #touch {
     display: none;
   }
 }
+#footList a {
+  display: block;
+  padding: 8px 0;
+  line-height: 1.4;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#footList h3 {
+  margin: 22px 0 5px;
+}
+#footList a:last-child {
+  margin-bottom: 18px;
+}
+#footage {
+  margin-top: 8px;
+}

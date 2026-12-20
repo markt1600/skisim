@@ -53,6 +53,39 @@ function pixels(tex) {
   c.drawImage(tex.image, 0, 0);
   return c.getImageData(0, 0, w, w).data;
 }
+// NRCan 2016 Squamish, local 1 m bare-earth residuals relative to Mapzen.
+const patches = await Promise.all(
+  [
+    ["star", -50, -3260],
+    ["creek", -3260, -770],
+  ].map(async ([key, x, z]) => {
+    const tex = await loader.loadAsync("/" + key + "-lidar.png"),
+      p = pixels(tex),
+      n = tex.image.width;
+    const heights = new Float32Array(n * n),
+      canopy = new Float32Array(n * n);
+    for (let i = 0; i < n * n; i++) {
+      heights[i] = (p[i * 4] * 256 + p[i * 4 + 1] - 32768) / 100;
+      canopy[i] = p[i * 4 + 2] / 5;
+    }
+    tex.dispose();
+    return { x, z, n, heights, canopy };
+  }),
+);
+function lidar(x, z, layer) {
+  const t = x < -1500 ? patches[1] : patches[0];
+  let u = x - t.x + (t.n - 1) * 0.5,
+    v = z - t.z + (t.n - 1) * 0.5;
+  if (u < 0 || u >= t.n - 1 || v < 0 || v >= t.n - 1) return 0;
+  let i = Math.floor(v) * t.n + Math.floor(u),
+    a = t[layer];
+  return mix(
+    mix(a[i], a[i + 1], u % 1),
+    mix(a[i + t.n], a[i + t.n + 1], u % 1),
+    v % 1,
+  );
+}
+export const canopyAt = (x, z) => lidar(x, z, "canopy");
 const [relief, access, tracks] = await Promise.all(
   ["relief.webp", "access.png", "tracks.png"].map((n) =>
     loader.loadAsync("/" + n),
@@ -87,7 +120,7 @@ function sample(a, n, x, z, s) {
 export function H(x, z) {
   let r = Math.max(Math.abs(x), Math.abs(z));
   if (r > 8000) return sample(far, 1001, x, z, 60);
-  let y = sample(near, 1601, x, z, 10);
+  let y = sample(near, 1601, x, z, 10) + lidar(x, z, "heights");
   return r < 7350 ? y : mix(y, sample(far, 1001, x, z, 60), (r - 7350) / 650);
 }
 const [powder, tracked, drifts] = await Promise.all(
@@ -109,7 +142,42 @@ const grain = new T.CanvasTexture(noise.canvas);
 grain.wrapS = grain.wrapT = T.RepeatWrapping;
 const shadow = canvas(1024),
   shade = new T.CanvasTexture(shadow.canvas);
+// Local height field refreshed when the forest tile moves. Heights use
+// two colour channels so texture filtering preserves sub-metre slopes.
+export const roofs = [];
+const atlas = canvas(256);
+const obstacleMap = new T.CanvasTexture(atlas.canvas);
+obstacleMap.generateMipmaps = false;
+obstacleMap.minFilter = T.LinearFilter;
+function encodeHeights(x, z) {
+  const map = atlas.createImageData(256, 256);
+  for (let row = 0; row < 256; row++)
+    for (let col = 0; col < 256; col++) {
+      const pos = (row * 256 + col) * 4;
+      const height = Math.round(H(x + col - 127.5, z + 127.5 - row) * 16);
+      map.data[pos] = height >> 8;
+      map.data[pos + 1] = height & 255;
+      map.data[pos + 3] = 255;
+    }
+  atlas.putImageData(map, 0, 0);
+  for (const [cx, cz, y, polygon] of roofs) {
+    if (Math.abs(cx - x) > 210 || Math.abs(cz - z) > 210) continue;
+    const height = Math.round(y * 16);
+    atlas.fillStyle = "rgb(" + (height >> 8) + "," + (height & 255) + ",0)";
+    atlas.beginPath();
+    for (const [u, v] of polygon) atlas.lineTo(128 + u - x, 128 + z - v);
+    atlas.closePath();
+    atlas.fill();
+  }
+  obstacleMap.needsUpdate = true;
+}
+
 export const uniforms = {
+  obstacles: { value: obstacleMap },
+  useRays: { value: 1 },
+  wake: { value: null },
+  wakeOrigin: { value: new T.Vector2(1e6, 1e6) },
+  pose: { value: new T.Vector4() },
   snowType: { value: 0 },
   powder: { value: powder },
   tracked: { value: tracked },
@@ -128,6 +196,7 @@ export const uniforms = {
   clock: { value: 0 },
 };
 export function shadows(x, z, trees) {
+  if (!mobile) encodeHeights(x, z);
   let c = shadow;
   c.fillStyle = "white";
   c.fillRect(0, 0, 1024, 1024);
@@ -139,22 +208,30 @@ export function shadows(x, z, trees) {
     if (Math.abs(a - x) > 155 || Math.abs(b - z) > 155) continue;
     c.save();
     c.translate(a - x, b - z);
-    c.rotate(-0.69);
+    // Project a crown opposite the sun, shortening it on rising ground.
+    const grade = (H(a + 6.1, b - 5) - H(a - 6.1, b + 5)) * 0.1;
+    const length = clamp(1.58 / Math.max(0.24, 1 + grade), 0.68, 3.4);
+    c.rotate(-2.257);
     c.scale(h, h);
-    c.fillStyle = "#253e65a0";
+    c.fillStyle = "#24354acc";
     c.beginPath();
-    c.ellipse(0, 0, 0.15, 0.1, 0, 0, 7);
+    c.ellipse(0, 0, 0.165, 0.115, 0, 0, 7);
     c.fill();
+    c.fillRect(-0.014, 0, 0.028, length * 0.92);
     c.beginPath();
     c.moveTo(0, 0);
-    for (let j = 0; j < 2; j++)
-      for (let i = 0; i <= 40; i++) {
-        let t = j ? 1 - i / 40 : i / 40;
-        c.lineTo(
-          (j ? 1 : -1) * (0.025 + 0.16 * (1 - t) * (0.35 + Math.random())),
-          t * 1.54,
-        );
+    for (let side of [-1, 1]) {
+      for (let j = 0; j < 36; j++) {
+        const i = side < 0 ? j : 35 - j,
+          t = i / 36;
+        const reach =
+          (0.035 + 0.17 * (1 - t) ** 0.72) *
+          (0.84 + 0.15 * Math.sin(i * 14 + a + b * 3));
+        c.lineTo(side * reach, (t - 0.035) * length);
+        c.lineTo(side * reach * 0.47, (t + 0.015) * length);
       }
+      if (side < 0) c.lineTo(0, length);
+    }
     c.fill();
     c.restore();
   }
@@ -167,7 +244,14 @@ varying vec3 piste;
 uniform float snowType;
 uniform sampler2D powder,tracked,drifts;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
-uniform vec2 origin,skier;
+uniform vec2 origin,skier,wakeOrigin;
+uniform vec4 pose;
+uniform sampler2D wake,obstacles;uniform float useRays;
+float limb(vec2 p,vec2 a,vec2 b,float w){
+  vec2 v=b-a;
+  float d=length(p-a-v*clamp(dot(p-a,v)/max(.00001,dot(v,v)),0.,1.));
+  return 1.-smoothstep(w*.65,w+.055,d);
+}
 uniform float storm,warm,clock;
 varying vec3 wp;
 float n(vec2 p){return texture2D(grain,p/512.).r;}
@@ -199,9 +283,11 @@ const sky = new T.Mesh(
   material(`
  vec3 d=normalize(wp-cameraPosition);
  float y=max(d.y,0.),s=max(dot(d,sun),0.);
- vec3 col=mix(horizon,vec3(.095,.34,.64),pow(smoothstep(.0,.88,y),.52));
+ vec3 col=mix(horizon,vec3(.04,.208,.48),pow(smoothstep(.0,.88,y),.52));
  vec2 q=d.xz/(y+.065)*2.6+vec2(clock*.003,0.);
- float cloud=fb(q+fb(q*2.)*1.9)*.77+fb(q*7.)*.23;
+ float cloud=fb(q*.65+fb(q*1.7)*1.45)*.69+fb(q*4.1)*.23+fb(q*12.)*.08;
+ float sheets=smoothstep(.41,.68,cloud);
+ col=mix(col,vec3(.79,.827,.88)+.14*fb(q*3.4),sheets*.7);
  col=mix(col,vec3(.99,.99,1.),smoothstep(.51,.74,cloud)*smoothstep(0.,.15,y)*.89);
  col+=vec3(1.,.87,.65)*(.21*pow(s,6.)+.46*pow(s,90.)+smoothstep(.9997,.99994,s));
  col=mix(col,col*vec3(1.18,.88,.75)+vec3(.13,.035,.01),warm);
@@ -242,13 +328,13 @@ const land = material(`
  float chopped=clamp(.1+.52*smoothstep(.35,.8,f)+.16*snowType,0.,1.);
  vec2 bumps=(fine.xy-.577)*.86+(lumps.xy-.577)*(.53+.35*(1.-groom))+
  (packed.xy-.586)*chopped+(drift.xy-.5)*1.3;
- float nearSnow=1.-smoothstep(37.,155.,r);
+ float nearSnow=1.-smoothstep(23.,96.,r);
  vec3 micro=normalize(normal+vec3(bumps.x,0.,-bumps.y)*nearSnow);
  float delta=dot(micro-normal,sun);
  float ao=(fine.b-.65)*.36+(packed.b-.72)*.29+(lumps.b-.65)*.48;
  float soft=(drift.b-.54)*.14;
- c*=.957;
- c+=nearSnow*(ao+delta*.54)+soft*(1.-smoothstep(120.,420.,r));
+ c*=.958;
+ c+=nearSnow*(ao+delta*.50)*mix(1.,.51,groom)+soft*(1.-smoothstep(120.,420.,r));
  float wave=piste.x+.023*sin(piste.y*.55)+.005*sin(piste.y*1.1);
  float seam=abs(fract(wave/4.6)-.5);
  float corr=cos(wave*136.6)*.036*(1.-smoothstep(.008,.035,fwidth(wave)));
@@ -257,29 +343,80 @@ const land = material(`
  vec2 curve=vec2(piste.x,piste.y);
  float marks=texture2D(tracks,curve/55.).r-.50;
  float worn=texture2D(tracks,mat2(.89,-.46,.46,.89)*q/91.).r-.50;
- c+=marks*.59*groom+worn*.27*nearSnow*(1.-depth*.9);
+ // Ski traffic tends to polish the centre and pile loose snow on the shoulders.
+ vec2 lane=vec2(piste.x+.31*sin(piste.y*.21+f),piste.y);
+ float rake=texture2D(tracked,lane/vec2(4.2,21.)).g-.58;
+ float stria=texture2D(powder,lane/vec2(.94,12.)).r-.57;
+ c+=groom*(marks*.72+rake*.18+stria*.28)+worn*.16*nearSnow*(1.-depth*.9);
  c=mix(c,vec3(.83,.9,.99)+.15*light,.13*depth*nearSnow);
  vec3 halfV=normalize(sun-normalize(v));
  c+=vec3(.97,.98,1.)*pow(max(0.,dot(micro,halfV)),34.)*.17*nearSnow;
  
- float rock=smoothstep(.27,.46,1.-normal.y+f*.25+grit*.15+detail*.055)*smoothstep(13.,50.,trail);
+ float rock=smoothstep(.27,.46,1.-normal.y+f*.25+grit*.15+detail*.055)*smoothstep(13.,50.,trail)*(1.-smoothstep(.04,.6,road.g));
  c=mix(c,vec3(.17,.20,.24)*(.7+f+detail*.44+light*.6),rock);
  float crowns=texture2D(grain,p*.00061, -3.).r;
  float facets=texture2D(grain,p*.00023, -2.).r;
- vec3 forestColor=vec3(.056,.116,.159)+(.093*light+.054*grit+.105*f+.22*pow(crowns,3.)+.12*facets);
+ vec3 forestColor=vec3(.035,.07,.082)+(.057*light+.034*grit+.064*f+.13*pow(crowns,3.)+.064*facets);
  c=mix(c,forestColor,woods*.99);
- c=mix(c,vec3(.39,.44,.49)+grit*.13+grainy*.045,smoothstep(.38,.69,road.r));
+ c=mix(c,vec3(.34,.326,.315)+grit*.15+grainy*.089,smoothstep(.38,.69,road.r));
+ float sunPatch=fb((p+vec2(clock*1.7,0.))*.0027);
+ float shadeLevel=smoothstep(.395,.62,sunPatch);
+ c*=mix(vec3(.66,.735,.847),vec3(1.035,1.012,.989),shadeLevel);
  c+=.058*road.g*(1.-smoothstep(.05,.45,road.r));
  vec2 sh=(p-origin)/256.;
  float shadow=texture2D(shade,sh+.5).r;
  c*=mix(vec3(.55,.69,.87),vec3(1.),mix(shadow,1.,smoothstep(.39,.49,max(abs(sh.x),abs(sh.y)))));
+ // Trace towards the key light, leaving a small normal bias for the
+ // difference between the rendered snow mesh and the bare earth raster.
+ if(useRays>.5&&r<95.){
+   float visibility=1.;
+   float travel=1.55;
+   for(int i=0;i<16;i++){
+     vec3 probe=wp+sun*travel;
+     vec2 coord=(probe.xz-origin)/256.+.5;
+     if(max(abs(coord.x-.5),abs(coord.y-.5))>.494)break;
+     float top=dot(texture2D(obstacles,coord).rg,vec2(4080.,15.9375));
+     float margin=.28+.035*travel;
+     visibility=min(visibility,smoothstep(-margin,margin,probe.y+.43-top));
+     if(visibility<.015)break;
+     travel+=1.+travel*.16;
+   }
+   c*=mix(vec3(.51,.642,.823),vec3(1.),mix(visibility,1.,max(storm,smoothstep(58.,95.,r))));
+ }
+
+
  vec2 boot=p-skier;
- c*=1.-.27*exp(-dot(boot,boot)*3.);
+ vec2 uvWake=(p-wakeOrigin)/24.;
+ vec2 cut=texture2D(wake,uvWake+.5).rg;
+ float fade=1.-smoothstep(.405,.49,max(abs(uvWake.x),abs(uvWake.y)));
+ c+=fade*(cut.g*.28-cut.r*.21);
+ if(dot(boot,boot)<36.){
+   vec2 fwd=pose.xy,side=vec2(-fwd.y,fwd.x);
+   vec2 ray=vec2(1.224,-1.)*pose.w;
+   vec2 hips=ray*.83+side*pose.z*.13;
+   vec2 neck=ray*1.38+side*pose.z*.34+fwd*.16;
+   float person=max(limb(boot,hips,neck,.225),limb(boot,neck,neck+ray*.22+fwd*.08,.16));
+   for(int i=0;i<2;i++){
+     float s=float(i)*2.-1.;
+     vec2 ankle=side*.21*s,hand=ray*.91+fwd*.38+side*(s*.44+pose.z*.26);
+     person=max(person,limb(boot,ankle,hips+side*.09*s,.093));
+     person=max(person,limb(boot,neck+side*.16*s,hand,.076));
+     person=max(person,limb(boot,hand,side*.63*s-fwd*.5,.009)*.7);
+   }
+   c*=1.-.22*exp(-dot(boot,boot)*3.);
+   c*=1.-vec3(.42,.33,.19)*person*(1.-storm*.85)*(1.-info.r);
+ }
  float ridge=cos(trail*51.)*.024*(1.-smoothstep(2.,10.,r))*(1.-smoothstep(10.,17.,trail));
  c+=(grainy-.5)*.056+(detail-.5)*.042+(f-.5)*.038;
  c+=.24*smoothstep(.93,1.,grainy)*exp(-.15*r);
  c=mix(c,c*vec3(1.13,.91,.79),warm);
+ c=mix(c,c*vec3(.83,.88,.94)+vec3(.022,.018,.012),storm*.86);
  float fog=1.-exp(-r*(.000052+storm*.0045));
+ // Broken cloud banks occupy valleys below the ridge line.
+ float cloudElev=1250.+240.*(fb(p*.00073)-.5);
+ float bank=exp(-pow(abs(h-cloudElev)/270.,2.))*smoothstep(2100.,6000.,r);
+ float veil=bank*(.29+.55*fb(p*.0019+clock*.002));
+ c=mix(c,vec3(.855,.88,.92),veil);
  gl_FragColor=vec4(mix(c,horizon,fog),1.);
 `);
 const axis = [0];
@@ -315,6 +452,40 @@ const terrain = new T.Mesh(geo, land);
 terrain.frustumCulled = false;
 scene.add(terrain);
 let last = V(1e5, 0, 0);
+// The same snow surface drives mesh displacement and ski suspension.
+export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
+  if (!coord) return 0;
+  const [u, v, w] = coord;
+  const rough =
+    clamp(Math.abs(u) / Math.max(w, 1) - 0.52) + uniforms.snowType.value;
+  const drift =
+    Math.sin(0.47 * a + 0.23 * b) * Math.cos(0.65 * b - 0.4 * a) * 0.13 +
+    Math.sin(a * 1.91 + b * 0.87) * Math.sin(b * 1.56 - a * 0.72) * 0.057;
+  let berm = 0;
+  if (route?.star && v < route.merge && w > 0) {
+    const walking = v < route.walk;
+    const edge = walking ? 3.15 : 1.05;
+    const gap = Math.abs(u) - edge;
+    const high = walking ? 0.65 : u < 0 ? 1.02 : 0.36;
+    const strength =
+      clamp((route.merge - v) / 8) *
+      clamp((v - 3) / 6) *
+      (walking
+        ? clamp((route.walk - v - 17) / 8)
+        : clamp((v - route.walk) / 4));
+    berm =
+      high *
+      strength *
+      Math.exp(-((gap - 1.12) ** 2) / 1.22) *
+      (0.96 + 0.12 * Math.sin(0.88 * v) + drift);
+  } else if (w > 0 && w <= 13) {
+    berm =
+      clamp((Math.abs(u) - w * 0.72) * 0.65) *
+      0.31 *
+      Math.exp(-((Math.abs(u) - w) ** 2) / 11);
+  }
+  return drift * (0.13 + rough * 1.15) + berm;
+}
 function updateGround(x, z) {
   if (Math.hypot(last.x - x, last.z - z) < 13) return;
   x = Math.round(x / 10) * 10;
@@ -331,12 +502,7 @@ function updateGround(x, z) {
       if (coord) {
         let [u, v, w] = coord;
         surface.setXYZ(i, u, v, w);
-        let rough =
-          clamp(Math.abs(u) / Math.max(w, 1) - 0.52) + uniforms.snowType.value;
-        let drift =
-          Math.sin(0.47 * a + 0.23 * b) * Math.cos(0.65 * b - 0.4 * a) * 0.13 +
-          Math.sin(a * 1.91 + b * 0.87) * Math.sin(b * 1.56 - a * 0.72) * 0.057;
-        y += drift * (0.13 + rough * 1.15) * clamp((36 - r) / 15);
+        y += snowRelief(a, b, coord) * clamp((36 - r) / 15);
       } else surface.setXYZ(i, 50, 0, 0);
       pos.setXYZ(i++, a, y, b);
     }
@@ -351,6 +517,9 @@ export function render(t) {
   let { x, z } = camera.position;
   updateGround(x, z);
   sky.position.copy(camera.position);
+  if (!mobile && !uniforms.useRays.value)
+    encodeHeights(uniforms.origin.value.x, uniforms.origin.value.y);
+  uniforms.useRays.value = mobile ? 0 : 1;
   uniforms.clock.value = t;
   scene.fog.density = 0.00034 + uniforms.storm.value * 0.003;
   renderer.render(scene, camera);

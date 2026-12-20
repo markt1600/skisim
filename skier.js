@@ -1,5 +1,6 @@
 import * as T from "three";
-import { scene, camera, V, H, clamp } from "./mountain";
+import { scene, camera, V, H, clamp, canvas, snowRelief } from "./mountain";
+import { contact } from "./contact";
 import { box } from "./objects";
 let rider = new T.Group(),
   body = new T.Group(),
@@ -73,12 +74,43 @@ function limb(g, a, b, r, c) {
   g.add(m);
   return m;
 }
+const legs = [];
+function span(m, a, b) {
+  const v = b.clone().sub(a);
+  m.position.copy(a).lerp(b, 0.5);
+  m.scale.y = v.length() / m.userData.rest;
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), v.normalize());
+}
 for (let s of [-1, 1]) {
   ski(rider, s);
   ski(tips, s);
   box(rider, dark, s * 0.19, 0.14, 0, 0.155, 0.24, 0.31);
-  limb(body, V(0.19 * s, 0.2, 0), V(0.19 * s, 0.54, -0.2), 0.106, dark);
-  limb(body, V(0.19 * s, 0.54, -0.2), V(0.114 * s, 0.87, 0.05), 0.125, dark);
+  const shin = limb(
+    rider,
+    V(0.19 * s, 0.2, 0),
+    V(0.19 * s, 0.54, -0.2),
+    0.106,
+    dark,
+  );
+  const thigh = limb(
+    rider,
+    V(0.19 * s, 0.54, -0.2),
+    V(0.114 * s, 0.87, 0.05),
+    0.125,
+    dark,
+  );
+  shin.userData.rest = 0.395;
+  thigh.userData.rest = 0.42;
+  legs.push({ shin, thigh, s });
+  box(rider, 0x495666, 0.23 * s, 0.11, 0.11, 0.13, 0.094, 0.07);
+  box(rider, 0xec6337, 0.23 * s, 0.15, 0.116, 0.125, 0.023, 0.078);
+  limb(
+    body,
+    V(0.19 * s, 1.34, -0.08),
+    V(0.145 * s, 1.12, 0.139),
+    0.032,
+    0x222932,
+  );
   limb(
     body,
     V(0.21 * s, 1.29, -0.13),
@@ -100,6 +132,11 @@ for (let s of [-1, 1]) {
 }
 limb(body, V(0, 0.89, 0.05), V(0, 1.32, -0.15), 0.224, orange).scale.x = 1.19;
 limb(body, V(0, 1.31, 0.03), V(0, 1.05, 0.144), 0.155, dark);
+box(body, 0x394451, 0, 1.18, 0.26, 0.231, 0.263, 0.124);
+box(body, 0x101b28, 0, 1.12, 0.327, 0.23, 0.098, 0.018);
+box(body, 0xe1e3da, 0, 1.25, 0.329, 0.175, 0.016, 0.012);
+limb(body, V(0, 1.445, -0.113), V(0, 1.44, -0.14), 0.178, 0xae3219).scale.y =
+  0.52;
 limb(body, V(0, 1.49, -0.226), V(0, 1.62, -0.226), 0.157, dark);
 box(body, 0x098fe1, 0, 1.55, -0.34, 0.28, 0.09, 0.1);
 box(frame, dark, 0, -0.61, -1.19, 3, 0.083, 0.065);
@@ -118,10 +155,18 @@ box(inside, 0x384754, 0, 1.1, 0, 2.35, 0.12, 2.68);
 const flakes = new T.BufferGeometry(),
   spray = new T.BufferAttribute(new Float32Array(240 * 3), 3);
 flakes.setAttribute("position", spray);
+const flake = canvas(64),
+  soft = flake.createRadialGradient(32, 32, 0, 32, 32, 32);
+soft.addColorStop(0, "#fff");
+soft.addColorStop(0.35, "#ffffffa0");
+soft.addColorStop(1, "#ffffff00");
+flake.fillStyle = soft;
+flake.fillRect(0, 0, 64, 64);
 const mist = new T.Points(
   flakes,
   new T.PointsMaterial({
-    size: 0.042,
+    map: new T.CanvasTexture(flake.canvas),
+    size: 0.077,
     color: 0xf4faff,
     transparent: true,
     opacity: 0.55,
@@ -137,6 +182,7 @@ export function view({
   dir,
   dt,
   lean,
+  motion,
   t,
   speed,
   lookX,
@@ -156,27 +202,45 @@ export function view({
   pitch +=
     ((ride ? -0.17 : clamp(slope * 0.67 - 0.105, -0.65, -0.04)) - pitch) *
     (reset ? 1 : 1 - Math.exp(-dt * 4));
+  const pressure = clamp(motion.load - 1, -0.58, 1);
+  const release = clamp(Math.abs(motion.rollRate) * 0.24);
   let bob = walk
     ? Math.sin(t * 11) * 0.049
-    : Math.sin(t * 16) * speed * 0.00076;
+    : contact.height * 0.54 +
+      contact.chatter -
+      contact.compression * 0.11 -
+      pressure * 0.085 +
+      release * 0.041 -
+      motion.tuck * 0.1;
   rider.visible = chase && !ride && !walk;
   tips.visible = !chase && !ride && !walk;
   frame.visible = !!ride && !chase;
   frame.children[3].visible = inside.visible = !!ride?.gondola;
   mist.visible = rider.visible && speed > 4;
   if (mist.visible) {
-    let power = clamp((speed / 20) * (0.3 + Math.abs(lean) * 1.7));
+    let power = clamp(
+      (speed / 20) *
+        (0.13 +
+          contact.depth * 0.62 +
+          contact.slide * 1.75 +
+          Math.abs(lean) * 0.55),
+    );
+    mist.material.opacity = 0.28 + power * 0.48;
+    mist.material.size = 0.055 + power * 0.106;
     for (let i = 0; i < 240; i++) {
       let u = (t * 2.8 + i * 0.618) % 1,
         side =
-          (i % 2 ? 1 : -1) * (0.21 + u * power * (0.25 + Math.sin(i) * 0.38)),
+          (i % 2 ? 1 : -1) * (0.21 + u * power * (0.45 + Math.sin(i) * 0.38)),
         trail = 0.38 + u * (1.2 + Math.cos(i) * 0.6);
       let x = pos.x - dir.x * trail + dir.z * side,
         z = pos.z - dir.z * trail - dir.x * side;
       spray.setXYZ(
         i,
         x,
-        H(x, z) + 0.05 + power * u * (1 - u) * (1 + Math.sin(i * 47)),
+        H(x, z) +
+          snowRelief(x, z) +
+          0.05 +
+          power * u * (1 - u) * (1 + Math.sin(i * 47)),
         z,
       );
     }
@@ -184,13 +248,40 @@ export function view({
   }
   for (let i = 0; i < 2; i++) frame.children[i].visible = !!ride?.gondola;
   rider.position.copy(pos);
-  rider.position.y += 0.06;
-  rider.rotation.set(slope, angle, fall * 1.47, "YXZ");
-  body.rotation.z = lean * 0.28;
-  body.position.y = bob;
+  rider.position.y += 0.045 + contact.height;
+  rider.rotation.set(
+    contact.pitch,
+    angle - motion.slip,
+    contact.roll + fall * 1.47,
+    "YXZ",
+  );
 
+  body.position.y = -0.105 * contact.compression - 0.05 * pressure;
+  body.rotation.x = -0.14 * motion.tuck;
+
+  if (rider.visible) {
+    body.position.x = lean * 0.13;
+    body.rotation.z = -lean * 0.21 - contact.roll * 0.32;
+    body.updateMatrix();
+    for (const { shin, thigh, s } of legs) {
+      const boot = V(0.234 * s, 0.19, 0);
+      const knee = V(
+        0.188 * s + lean * 0.182,
+        0.52 - 0.068 * contact.compression + 0.038 * s * lean,
+        -0.18 - 0.12 * contact.compression - 0.076 * motion.tuck,
+      );
+      const hip = V(0.112 * s, 0.86, 0.045).applyMatrix4(body.matrix);
+      span(shin, boot, knee);
+      span(thigh, knee, hip);
+    }
+  }
   let back = chase ? (ride ? 10 : 4.4) : 0;
   camera.position.copy(pos).addScaledVector(dir, -back);
+  if (!ride && !walk)
+    camera.position.addScaledVector(
+      V(-dir.z, 0, dir.x),
+      lean * (chase ? 0.24 : 0.31),
+    );
   camera.position.y += ride
     ? chase
       ? 3
@@ -208,15 +299,35 @@ export function view({
   camera.rotation.set(
     pitch + (chase ? -0.155 : 0) - fall * 0.23,
     lastYaw,
-    lean * 0.078 + fall * 1.2,
+    lean * 0.124 + fall * 1.2 + contact.chatter * 0.34,
     "YXZ",
   );
   tips.position
     .copy(camera.position)
-    .add(V(lean * 0.05, -0.625, -0.28).applyQuaternion(camera.quaternion));
+    .add(
+      V(
+        -lean * 0.08,
+        -0.86 + contact.compression * 0.058,
+        -0.21,
+      ).applyQuaternion(camera.quaternion),
+    );
   tips.quaternion.copy(camera.quaternion);
-  tips.rotateX(0.095);
-  tips.rotateY(-lean * 0.15);
+  tips.rotateY(-motion.slip * 0.69);
+  tips.rotateX(
+    0.095 +
+      clamp((contact.pitch - slope) * 0.24, -0.095, 0.095) +
+      contact.chatter,
+  );
+  for (let i = 0; i < 2; i++) {
+    let ski = tips.children[i],
+      side = i ? 1 : -1;
+    ski.position.y =
+      side * (contact.roll * 0.053 + contact.chatter) - 0.026 * contact.depth;
+    ski.position.x = side * (0.247 + 0.046 * contact.brake);
+    ski.rotation.z = -lean * 0.43 + contact.roll * 0.34;
+    ski.rotation.y = side * (0.21 * contact.brake - 0.037);
+  }
+  tips.rotateY(-lean * 0.072 - motion.slip * 0.57);
   frame.position.copy(camera.position);
   frame.rotation.set(0, lastYaw, 0, "YXZ");
   camera.rotation.y += lookX;

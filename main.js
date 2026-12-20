@@ -1,3 +1,6 @@
+import { landmarks } from "./landmarks";
+import { advance, createMotion } from "./dynamics";
+let motion;
 import {
   mobile,
   compact,
@@ -22,6 +25,9 @@ import {
   collision,
   refresh,
 } from "./objects";
+import { arrival, traffic } from "./traffic";
+import { flurry } from "./weather";
+import { contactAt, contact, clearLines } from "./contact";
 import { view } from "./skier";
 import { sound, toggle, enabled, impact } from "./sound";
 const $ = (id) => document.getElementById(id);
@@ -47,7 +53,9 @@ function icon(id, n = id) {
 }
 for (let id of ["audio", "camera", "settings", "full", "reset", "down"])
   icon(id);
-let snow = "natural";
+let snow = "natural",
+  crowded = true,
+  snowing = false;
 let r,
   pos,
   dir,
@@ -62,7 +70,6 @@ let r,
   reset = true,
   remove,
   done = false,
-  heading = 0,
   strain = 0,
   safe = 0,
   pace = 1,
@@ -97,7 +104,7 @@ function seek(a) {
   d = clamp(a, 0, r.len);
   pos = r.at(d);
   dir = r.dir(d);
-  heading = Math.atan2(dir.x, -dir.z);
+  motion = createMotion(dir);
   safe = d;
   fall = strain = lean = 0;
   done = false;
@@ -111,6 +118,8 @@ function start(route) {
   panel.close();
   remove?.();
   r = route;
+  clearLines();
+  arrival(r);
   auto = true;
   paused = false;
   timeScale = 1;
@@ -133,7 +142,6 @@ function mode(a) {
     speed = v;
   }
   auto = a;
-  heading = Math.atan2(dir.x, -dir.z);
   sync();
 }
 function pause() {
@@ -348,18 +356,84 @@ $("map").onclick = () => {
   $("season").onchange();
   $("choose").onclick = () => picker();
 };
+async function footage() {
+  dialog("<h2>Run footage</h2><p>Loading the local index…</p>");
+  const data = await (await fetch("/footage.json")).json();
+  if (
+    !panel.open ||
+    !content.querySelector("h2")?.textContent.includes("footage")
+  )
+    return;
+  dialog(
+    '<h2>Run footage</h2><p>Public YouTube candidates matched by name. A parent run may cover a different section. Links open online and can change.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
+  );
+  const field = $("find");
+  field.value = r.line ? "" : r.name;
+  function draw() {
+    const list = $("footList");
+    list.replaceChildren();
+    for (const item of data
+      .filter((a) =>
+        (a.name + " " + a.mountain)
+          .toLowerCase()
+          .includes(field.value.toLowerCase().trim()),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.name === r.name && b.mountain === r.m) -
+          Number(a.name === r.name && a.mountain === r.m),
+      )) {
+      const h = document.createElement("h3");
+      h.textContent = item.name + " · " + item.mountain;
+      list.append(h);
+      function link(url, label) {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = label;
+        list.append(a);
+      }
+      for (const clip of item.clips)
+        link(
+          "https://www.youtube.com/watch?v=" + clip.id,
+          clip.match + " · " + clip.by + " — " + clip.title,
+        );
+      link(
+        "https://www.youtube.com/results?search_query=" +
+          encodeURIComponent(
+            item.name + " " + item.mountain + " Whistler skiing POV",
+          ),
+        item.clips.length
+          ? "Search for more footage ↗"
+          : "No named match · Search YouTube ↗",
+      );
+    }
+    if (!list.children.length) list.textContent = "No matching trail";
+  }
+  field.oninput = draw;
+  field.onfocus = () => field.select();
+  draw();
+}
+
 $("settings").onclick = () => {
   dialog(
-    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option></select></label><label>Snow surface<select id="snow"><option value="natural">By trail difficulty</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
+    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">By trail difficulty</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
   );
-  $("weather").selectedIndex = uniforms.warm.value
-    ? 1
-    : uniforms.storm.value
-      ? 2
-      : 0;
+  $("footage").onclick = footage;
+  $("people").selectedIndex = +!crowded;
+  $("people").onchange = (e) => (crowded = !e.target.selectedIndex);
+  $("weather").selectedIndex = snowing
+    ? 3
+    : uniforms.warm.value
+      ? 1
+      : uniforms.storm.value
+        ? 2
+        : 0;
   $("weather").onchange = (e) => {
     uniforms.warm.value = +(e.target.selectedIndex === 1);
-    uniforms.storm.value = +(e.target.selectedIndex === 2);
+    snowing = e.target.selectedIndex === 3;
+    uniforms.storm.value = snowing ? 0.84 : +(e.target.selectedIndex === 2);
   };
   $("snow").value = snow;
   $("snow").onchange = (e) => {
@@ -435,76 +509,18 @@ function step(dt) {
     d = Math.min(r.len, d + dt * speed);
     pos = r.at(d);
     dir = r.dir(d);
-  } else if (auto) {
-    let q = r.at(d),
-      future = r.at(d + 18),
-      slope = (q.y - future.y) / 18,
-      bend = r.dir(d).dot(r.dir(d + 19));
-    let walk = r.star && d < r.walk,
-      aim = walk
-        ? 1.85
-        : r.star && d < r.merge
-          ? 4.2
-          : pace *
-            (1 - 0.18 * uniforms.snowType.value) *
-            clamp(9 + slope * 22, 6, 22) *
-            clamp(0.45 + 0.55 * bend, 0.4, 1);
-    speed = mix(speed, aim, 1 - Math.exp(-dt * (walk ? 4 : 1.1)));
-    d = Math.min(r.len, d + (speed * dt) / Math.hypot(1, slope));
-    pos = r.at(d);
-    let v = r.dir(d),
-      phase = d * 0.082;
-    let carve =
-      (walk ? 0 : Math.min(2.2, r.width(d) * 0.14)) *
-      Math.sin(phase) *
-      clamp((r.len - d) / 12);
-    pos.x -= v.z * carve;
-    pos.z += v.x * carve;
-    pos.y = H(pos.x, pos.z);
-    dir = r
-      .at(d + Math.max(4, speed * 0.9))
-      .sub(pos)
-      .setY(0)
-      .normalize();
-    if (dir.length() < 0.5) dir = v;
-    lean = mix(
-      lean,
-      walk
-        ? 0
-        : clamp(
-            -0.39 * Math.sin(phase) + (v.x * dir.z - v.z * dir.x) * 2,
-            -1,
-            1,
-          ),
-      dt * 4,
-    );
   } else {
-    let turn = +!!keys.ArrowRight - +!!keys.ArrowLeft,
-      brake = keys.ArrowDown,
-      tuck = keys.ArrowUp;
-    lean = mix(lean, turn, dt * 5);
-    heading += lean * dt * clamp(25 / (speed + 5), 0.62, 1.92);
-    dir = V(Math.sin(heading), 0, -Math.cos(heading));
-    let slope = (pos.y - H(pos.x + 3 * dir.x, pos.z + 3 * dir.z)) / 3;
-    speed = clamp(
-      speed +
-        dt *
-          ((9.81 * slope) / Math.hypot(1, slope) +
-            (tuck ? 2.4 : 0.35) -
-            (brake ? 11 : 0) -
-            Math.abs(lean) * 1.6 -
-            speed *
-              speed *
-              ((tuck ? 0.003 : 0.006) + uniforms.snowType.value * 0.003)),
-      0,
-      40,
-    );
-    pos.addScaledVector(dir, (speed * dt) / Math.hypot(1, slope));
-    pos.y = H(pos.x, pos.z);
-    strain = Math.max(
-      0,
-      strain + dt * (speed > 18 && Math.abs(lean) > 0.88 ? 1 : -2),
-    );
+    const out = advance(motion, r, pos, d, speed, auto, keys, dt, pace);
+    pos = out.pos;
+    speed = out.speed;
+    d = out.d;
+    dir = out.dir;
+    lean = motion.roll;
+    if (auto) {
+      if (d >= r.len - 0.2) finish();
+      return;
+    }
+    strain = motion.stress;
     if (
       (speed > 1 && collision(pos.x, pos.z)) ||
       strain > 0.95 ||
@@ -516,7 +532,7 @@ function step(dt) {
       $("notice").textContent = "Wipeout · Getting back up…";
       return;
     }
-    if (frame % 8 === 0) d = nearest(pos, r);
+
     if (gap(pos.x, pos.z) < 10) safe = d;
     if (pos.distanceTo(r.at(r.len)) > 10) return;
   }
@@ -528,6 +544,8 @@ function animate(now) {
   frame++;
   let freeze = paused || panel.open || document.hidden;
   if (!freeze) {
+    if (!auto && !r.line && !done && fall <= 0 && frame % 6 === 0)
+      d = nearest(pos, r);
     let u = dt * timeScale;
     while (u > 0 && !done) {
       step(Math.min(u, 0.025));
@@ -544,14 +562,27 @@ function animate(now) {
   }
   let walk = r.star && d < r.walk;
   if (!freeze || reset || drag || lookX || lookY || frame % 6 === 0) {
-    uniforms.skier.value.set(pos.x, r.line ? 99999 : pos.z);
+    contactAt(
+      pos,
+      dir,
+      speed,
+      lean,
+      motion.brake,
+      freeze ? 0 : dt,
+      reset,
+      !r.line && !walk,
+    );
+    contact.slide = Math.max(contact.slide, motion.skid);
     forest(pos.x, pos.z, r);
     moveLifts(t, r, d);
+    traffic(r, pos, d, freeze ? 0 : dt * timeScale, crowded, speed);
+    flurry(snowing);
     view({
       pos,
       dir,
       dt,
       lean,
+      motion,
       t,
       speed,
       lookX,
@@ -573,6 +604,7 @@ function animate(now) {
     r.line,
     walk,
     freeze,
+    contact,
   );
   if (frame % 5 === 1 || done || reset) {
     $("speed").textContent = Math.round(speed * 3.6);
@@ -606,6 +638,7 @@ function animate(now) {
 }
 corridors.push(...lifts);
 neighborhood(star);
+landmarks(runs, star);
 start(runs.find((a) => a.name === "Peak to Creek Lower"));
 $("loading").remove();
 requestAnimationFrame(animate);
