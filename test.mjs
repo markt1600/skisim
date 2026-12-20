@@ -1,6 +1,15 @@
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const recordings = JSON.parse(readFileSync("public/footage.json", "utf8"));
+const vision = JSON.parse(readFileSync("public/vision.json", "utf8"));
+const ids = new Set(recordings.flatMap((r) => r.clips.map((c) => c.id)));
+assert.deepEqual(new Set(Object.keys(vision)), ids);
+for (const v of Object.values(vision)) {
+  assert(v.frames > 0 && v.usable <= v.frames);
+  for (const t of Object.values(v.cues)) assert(t >= 0 && t <= v.seconds);
+}
 const server = await createServer({
   server: { host: "127.0.0.1", port: 5199 },
 });
@@ -149,7 +158,8 @@ try {
   await p.fill("#find", "Sunset Boulevard");
   assert((await p.locator("#footList .sample a").count()) >= 6);
   await p.fill("#find", "Crabapple Lower");
-  assert.equal(await p.locator("#footList .sample").count(), 1);
+  assert.equal(await p.locator("#footList .sample:not(.analysis)").count(), 1);
+  assert.equal(await p.locator("#footList .analysis").count(), 1);
   await p.click(".close");
 
   let report = await p.evaluate(async () => {

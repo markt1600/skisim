@@ -364,8 +364,8 @@ $("map").onclick = () => {
 };
 async function footage() {
   dialog("<h2>Run footage</h2><p>Loading the local index…</p>");
-  const [data, review] = await Promise.all(
-    ["/footage.json", "/review.json"].map(async (src) =>
+  const [data, review, vision] = await Promise.all(
+    ["/footage.json", "/review.json", "/vision.json"].map(async (src) =>
       (await fetch(src)).json(),
     ),
   );
@@ -375,7 +375,9 @@ async function footage() {
   )
     return;
   dialog(
-    '<h2>Run footage</h2><p>Open a timestamp to compare the real terrain. Samples may show another section or a different run within the same recording. Timeline checks use small preview frames.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
+    "<h2>Run footage</h2><p>Computer vision scanned every frame of " +
+      Object.keys(vision).length +
+      ' recordings. Labels link to likely features and can be wrong. Videos may cross several runs. Earlier preview checks are listed separately.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
   );
   const field = $("find");
   field.value = r.line ? "" : r.name;
@@ -409,6 +411,32 @@ async function footage() {
           "https://www.youtube.com/watch?v=" + clip.id,
           clip.match + " · " + clip.by + " — " + clip.title,
         );
+        const analysis = vision[clip.id];
+        if (analysis) {
+          const row = document.createElement("div");
+          row.className = "sample analysis";
+          row.textContent =
+            analysis.frames.toLocaleString() + " frames analysed";
+          const links = document.createElement("div");
+          for (const [cue, at] of Object.entries(analysis.cues).sort(
+            (a, b) => a[1] - b[1],
+          )) {
+            const a = document.createElement("a");
+            a.href =
+              "https://www.youtube.com/watch?v=" + clip.id + "&t=" + at + "s";
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent =
+              cue +
+              " " +
+              Math.floor(at / 60) +
+              ":" +
+              String(at % 60).padStart(2, "0");
+            links.append(a);
+          }
+          row.append(links);
+          list.append(row);
+        }
         const check = review[clip.id];
         if (!check) continue;
         const detail = document.createElement("div");

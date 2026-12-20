@@ -90,6 +90,9 @@ let forests = Array.from({ length: 3 }, (_, i) => {
   return m;
 });
 export const corridors = [];
+// Only adjust inferred vegetation close to the route. Keep mapped gaps,
+// measured canopy heights, lift corridors and skiable widths intact.
+const canopyEvidence = await (await fetch("/canopy-evidence.json")).json();
 let tx = 99999,
   tz = 99999,
   trees = [];
@@ -105,6 +108,7 @@ export function forest(x, z, r) {
   tx = x;
   tz = z;
   trees = [];
+  const cover = canopyEvidence[r.name]?.[0];
   resetFirs();
   for (const [a, b, height, style] of gardens)
     nearFir(a, H(a, b), b, height, b, style, Math.hypot(x - a, z - b), place);
@@ -121,11 +125,21 @@ export function forest(x, z, r) {
       const edge =
         r.style?.trees && dist < 150 && d < 25 ? r.surface(a, b) : null;
       const glade = edge && edge[2] > 0 && Math.abs(edge[0]) < 18;
+      let probability = glade ? (r.style.sparse ? 0.49 : 0.83) : density(a, b);
+      if (cover !== undefined && probability > 0 && h < 1980 && d < 42) {
+        const lateral = edge || r.surface(a, b);
+        const weight = clamp((34 - Math.abs(lateral[0])) / 13);
+        if (weight && canopyAt(a, b) <= 6) {
+          const bias =
+            cover > 0.53
+              ? (cover - 0.4) * 0.52
+              : -0.26 * clamp((h - 1580) / 200);
+          probability *= 1 + weight * bias;
+        }
+      }
       if (
         h > 1980 ||
-        rnd >
-          (glade ? (r.style.sparse ? 0.49 : 0.83) : density(a, b)) *
-            clamp((1980 - h) / 210) ||
+        rnd > Math.min(1, probability) * clamp((1980 - h) / 210) ||
         (!glade && d < 6 + hash(j + 42, i) * 5)
       )
         continue;

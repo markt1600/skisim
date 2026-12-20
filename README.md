@@ -1,5 +1,7 @@
 # SkiSim · Whistler Blackcomb
 
+[Full-frame analysis](VISION.md) covers 606 recordings and 9,939,701 frames. Open **Ride settings → Run footage** for feature timestamps and the earlier preview checks. All source media stays local.
+
 A browser-based WebGL 2 simulator for two mountains in British Columbia. The app starts in Auto on Peak to Creek Lower. Open the trail name to select another run, the Mountain Star approach or a lift. Select the speaker to start audio. Click the circular map for seasonal satellite views.
 
 ## Play

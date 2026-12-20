@@ -232,13 +232,13 @@ export function shadows(x, z, trees) {
     const length = clamp(1.58 / Math.max(0.24, 1 + grade), 0.68, 3.4);
     c.rotate(-2.257);
     c.scale(h, h);
-    c.fillStyle = "#24354acc";
+    c.fillStyle = "#121212ed";
     c.beginPath();
     c.ellipse(0, 0, 0.165, 0.115, 0, 0, 7);
     c.fill();
     c.fillRect(-0.014, 0, 0.028, length * 0.92);
+    // Leave openings between boughs for shafts of light on the snow.
     c.beginPath();
-    c.moveTo(0, 0);
     for (let side of [-1, 1]) {
       for (let j = 0; j < 36; j++) {
         const i = side < 0 ? j : 35 - j,
@@ -246,10 +246,14 @@ export function shadows(x, z, trees) {
         const reach =
           (0.035 + 0.17 * (1 - t) ** 0.72) *
           (0.84 + 0.15 * Math.sin(i * 14 + a + b * 3));
-        c.lineTo(side * reach, (t - 0.035) * length);
-        c.lineTo(side * reach * 0.47, (t + 0.015) * length);
+        const lift = Math.sin(i * 4.2 + b + side) * 0.018;
+        c.moveTo(0, (t - 0.021) * length);
+        c.lineTo(side * reach * 0.65, (t - 0.026 + lift) * length);
+        c.lineTo(side * reach, (t - 0.04 + lift) * length);
+        c.lineTo(side * reach * 0.47, (t + 0.003 + lift) * length);
+        c.lineTo(0, (t + 0.032) * length);
+        c.closePath();
       }
-      if (side < 0) c.lineTo(0, length);
     }
     c.fill();
     c.restore();
@@ -395,7 +399,7 @@ const land = material(`
  c+=.058*road.g*(1.-smoothstep(.05,.45,road.r));
  vec2 sh=(p-origin)/256.;
  float shadow=texture2D(shade,sh+.5).r;
- c*=mix(vec3(.55,.69,.87),vec3(1.),mix(shadow,1.,smoothstep(.39,.49,max(abs(sh.x),abs(sh.y)))));
+ float occlusion=(1.-shadow)*(1.-smoothstep(.39,.49,max(abs(sh.x),abs(sh.y))));
  // Trace towards the key light, leaving a small normal bias for the
  // difference between the rendered snow mesh and the bare earth raster.
  if(useRays>.5&&r<95.){
@@ -411,8 +415,12 @@ const land = material(`
      if(visibility<.015)break;
      travel+=1.+travel*.16;
    }
-   c*=mix(vec3(.51,.642,.823),vec3(1.),mix(visibility,1.,max(storm,smoothstep(58.,95.,r))));
+   occlusion=max(occlusion,(1.-visibility)*(1.-smoothstep(58.,95.,r)));
  }
+ // Shared direct sunlight term. A roof and a tree blocking the same
+ // ray cannot each remove the same light. See VISION.md for RGB ratios.
+ vec3 shadeTint=mix(vec3(.675,.711,.768),vec3(.45,.54,.68),shadeLevel);
+ c*=mix(vec3(1.),shadeTint,occlusion*(1.-.93*storm));
 
 
  vec2 boot=p-skier;

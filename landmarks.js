@@ -117,18 +117,20 @@ function playArea(r, castle) {
     trim = 0x462e1e,
     white = 0xe9f1f8;
   if (castle) {
-    const stone = 0xb6aa97;
+    const stone = 0xd6d2c9;
     for (const side of [-1, 1]) {
       wall(stone, side * 2.12, 0.95, 0, 1.8, 4.6, 4.2);
+      wall(0x48444a, side * 2.12, 3.22, 0, 1.94, 0.11, 4.36);
       wall(white, side * 2.12, 3.31, 0, 1.96, 0.17, 4.39);
       for (let j = 0; j < 3; j++) {
         wall(stone, side * (1.4 + j * 0.71), 3.62, 1.88, 0.48, 0.69, 0.55);
+        wall(0x45414a, side * (1.4 + j * 0.71), 3.92, 1.88, 0.54, 0.105, 0.6);
         wall(white, side * (1.4 + j * 0.71), 4, 1.88, 0.55, 0.118, 0.61);
       }
       for (let j = 0; j < 10; j++)
         for (let k = 0; k < 3; k++)
           wall(
-            [0xa39582, 0x928779, 0xc3b7a8][(j + k) % 3],
+            [0xd2cfc8, 0xcac8c3, 0xd9d5cc][(j + k) % 3],
             side * (1.53 + k * 0.59),
             0.12 + j * 0.311,
             2.12,
@@ -137,6 +139,46 @@ function playArea(r, castle) {
             0.09,
           );
     }
+    // Jyu8knzlcwc shows the grated walkway, enclosed green slide and blue landing pad.
+    for (let i = 0; i < 23; i++) {
+      wall(0x847044, 0, 3.39, -1.98 + i * 0.18, 1.19, 0.052, 0.106);
+    }
+    for (const side of [-1, 1]) {
+      wall(stone, side * 0.72, 3.72, 0, 0.18, 0.84, 4.14);
+      for (let i = 0; i < 4; i++) {
+        wall(stone, side * 0.72, 4.28, 1.6 - i * 1.07, 0.19, 0.38, 0.59);
+        wall(0x45414a, side * 0.72, 4.5, 1.6 - i * 1.07, 0.23, 0.08, 0.63);
+      }
+    }
+    const slide = new T.CatmullRomCurve3([
+      V(2.75, 2.9, 0.9),
+      V(3.75, 2.52, 1.1),
+      V(4.5, 1.93, 1.9),
+      V(4.66, 1.56, 3.3),
+      V(4.65, 1.49, 4.15),
+    ]);
+    group.add(
+      new T.Mesh(
+        new T.TubeGeometry(slide, 32, 0.53, 24, false),
+        new T.MeshStandardMaterial({ color: 0x18533d }),
+      ),
+    );
+    for (const t of [0.17, 0.46, 0.75, 0.99]) {
+      const ring = new T.Mesh(
+        new T.TorusGeometry(0.542, 0.032, 7, 24),
+        new T.MeshStandardMaterial({ color: 0x296049 }),
+      );
+      ring.position.copy(slide.getPointAt(t));
+      ring.quaternion.setFromUnitVectors(V(0, 0, 1), slide.getTangentAt(t));
+      group.add(ring);
+    }
+    const tunnel = new T.Mesh(
+      new T.CircleGeometry(0.519, 24),
+      new T.MeshStandardMaterial({ color: 0x061713 }),
+    );
+    tunnel.position.copy(slide.getPointAt(0.96));
+    group.add(tunnel);
+    wall(0x254a77, 4.65, 0.845, 4.86, 1.67, 0.31, 2.06);
     wall(stone, 0, 3.05, 0, 2.5, 0.42, 4.2);
     wall(white, 0, 3.29, 0, 2.51, 0.15, 4.26);
     for (let i = 0; i < 16; i++) {
@@ -285,9 +327,95 @@ export function landmarks(routes, star) {
 
   rand(493);
   const g = new T.Group();
-  // The 8:20 view along the path shows one timber rail on the downhill
-  // side and a bank with scattered exposed rock opposite it.
-  rail(g, star, star.walk + 19, star.merge - 9, 1.64, 1);
+  // HBIdKSzf-Vk, 00:18. Low double rail and trailhead panel.
+  rail(g, star, star.walk + 0.6, star.walk + 18, 1.68, 2);
+  const entry = onSide(star, star.walk + 1.1, 1.71);
+  const approach = star.dir(star.walk);
+  const yaw = Math.atan2(-approach.x, -approach.z) + 0.25;
+  const label = document.createElement("canvas");
+  label.width = 512;
+  label.height = 244;
+  const ink = label.getContext("2d");
+  ink.fillStyle = "#559b63";
+  ink.fillRect(0, 0, 512, 244);
+  ink.fillStyle = "#f8fff8";
+  ink.font = "bold 78px sans-serif";
+  ink.fillText("Mountain", 138, 104, 345);
+  ink.fillText("Access", 138, 194, 280);
+  ink.fillText("←", 16, 146);
+  const panel = new T.CanvasTexture(label);
+  panel.colorSpace = T.SRGBColorSpace;
+  panel.anisotropy = 4;
+  const face = new T.Mesh(
+    new T.PlaneGeometry(1.18, 0.56),
+    new T.MeshStandardMaterial({ map: panel, roughness: 0.78 }),
+  );
+  face.rotation.y = yaw;
+  face.position.copy(entry).add(V(0, 0.76, 0));
+  scene.add(face);
+  const back = box(
+    g,
+    0x456649,
+    entry.x,
+    entry.y + 0.76,
+    entry.z,
+    1.19,
+    0.57,
+    0.048,
+  );
+  back.rotation.y = yaw;
+  back.position.addScaledVector(V(Math.sin(yaw), 0, Math.cos(yaw)), -0.028);
+  const cap = box(
+    g,
+    0xe6f1fa,
+    back.position.x,
+    entry.y + 1.06,
+    back.position.z,
+    1.21,
+    0.038,
+    0.085,
+  );
+  cap.rotation.y = yaw;
+  // G3DauznGXa4 08:11–08:34. Stacked rails flank the rock cut,
+  // break between the trunks and turn back at the last post.
+  rail(g, star, star.walk + 18.8, star.merge - 29, 1.64, 2);
+  rail(g, star, star.merge - 22, star.merge - 6, 1.64, 2);
+  const end = onSide(star, star.merge - 6.4, 1.64);
+  const across = onSide(star, star.merge - 6.4, 4.3).sub(end);
+  for (const y of [0.62, 1])
+    post(g, end.clone().add(V(0, y, 0)), across, 0.069, 0x765338);
+  for (const [d, side] of [
+    [25, -1],
+    [22, 1],
+    [19, 1],
+    [17, -1],
+    [14, -1],
+    [12, 1],
+    [9, 1],
+    [6, -1],
+    [5, 1],
+    [4, 1],
+  ]) {
+    const foot = onSide(star, star.merge - d, side * (1.96 + (d % 4) * 0.46));
+    const lean = V(side * 0.31, 11 + (d % 5), 0.18);
+    post(g, foot, lean, 0.14 + (d % 3) * 0.032, d % 3 ? 0x584638 : 0x928577);
+    for (let k = 0; k < 9; k++) {
+      const a = k * 2.4 + d;
+      const base = foot.clone().addScaledVector(lean, 0.31 + k * 0.073);
+      const limb = V(Math.cos(a) * 1.65, 0.34, Math.sin(a) * 1.65);
+      post(g, base, limb, 0.043, 0x574131);
+      for (let j = 0; j < 5; j++) {
+        const tuft = base.clone().addScaledVector(limb, 0.32 + j * 0.14);
+        post(
+          g,
+          tuft,
+          V(Math.sin(a) * 0.38 * (j % 2 ? 1 : -1), -0.46, Math.cos(a) * 0.26),
+          0.18,
+          0x233c30,
+        );
+      }
+    }
+  }
   for (let i = 0; i < 35; i++) {
     let p = onSide(star, star.walk + 16 + rand() * 68, -2.36 - rand() * 1.4);
     p.y += 0.22;
