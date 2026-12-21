@@ -338,6 +338,40 @@ try {
       el.dispatchEvent(new Event("input"));
     }, n);
   await choose("Mountain Star");
+  const access = await p.evaluate(async () => {
+    const { star } = await import("/routes.js");
+    const { scene, onRoad } = await import("/mountain.js");
+    const sign = scene.getObjectByName("Mountain Access");
+    const view = star
+      .at(star.entry - 4)
+      .sub(sign.position)
+      .setY(0)
+      .normalize();
+    const facing = view.dot(sign.getWorldDirection(view.clone()));
+    const [side, station] = star.surface(sign.position.x, sign.position.z);
+    const skiStart = star.at(star.walk);
+    return {
+      facing,
+      side,
+      station,
+      walk: star.walk,
+      paved: onRoad(skiStart.x, skiStart.z),
+    };
+  });
+  assert(
+    access.facing > 0.45 &&
+      access.side > 1 &&
+      access.station < access.walk &&
+      !access.paved,
+  );
+  await seek(201);
+  await p.waitForFunction(() =>
+    document.querySelector("#detail").innerText.includes("turnaround"),
+  );
+  await seek(231);
+  await p.waitForFunction(() =>
+    document.querySelector("#detail").innerText.includes("hydrant"),
+  );
   await seek(270);
   await p.waitForFunction(() =>
     document.querySelector("#detail").innerText.includes("Ski-out"),

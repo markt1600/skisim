@@ -5,6 +5,7 @@ import { homes as plots, insideBuilding } from "./village";
 import * as T from "three";
 import {
   mobile,
+  onRoad,
   canopyAt,
   roofs,
   scene,
@@ -182,15 +183,27 @@ export function forest(x, z, r) {
         })
       )
         continue;
+      if (a > 118 && a < 181 && b > -3275 && b < -3220) {
+        if (
+          onRoad(a, b) ||
+          onRoad(a + 2, b) ||
+          onRoad(a - 2, b) ||
+          onRoad(a, b + 2) ||
+          onRoad(a, b - 2)
+        )
+          continue;
+        if (a < 145 && b > -3241 && b < -3224 && a > 124) continue;
+      }
       if (
         (Math.abs(a - 180) < 180 &&
           Math.abs(b + 3270) < 160 &&
-          plots.some(
-            ([x, z, y, n, w, l]) =>
-              Math.abs((a - x) * Math.cos(y) - (b - z) * Math.sin(y)) <
-                l / 2 + 2 &&
-              Math.abs((a - x) * Math.sin(y) + (b - z) * Math.cos(y)) < 7,
-          )) ||
+          (onRoad(a, b) ||
+            plots.some(
+              ([x, z, y, n, w, l]) =>
+                Math.abs((a - x) * Math.cos(y) - (b - z) * Math.sin(y)) <
+                  l / 2 + 2 &&
+                Math.abs((a - x) * Math.sin(y) + (b - z) * Math.cos(y)) < 7,
+            ))) ||
         r.clear?.(a, b) ||
         ((a - 150) ** 2 + (b + 3250) ** 2 < 31000 && accessRoute?.clear(a, b))
       )
@@ -400,6 +413,21 @@ for (const h of homes) {
 export function neighborhood(r) {
   accessRoute = r;
   gardens.length = 0;
+  // Leave the ploughed road clear, then close the canopy beside the narrow cut.
+  for (let i = 0; i < 42; i++) {
+    const d = r.entry + 2 + i * 2.08,
+      side = i % 3 === 1 ? -1 : 1;
+    const q = r.at(d),
+      v = r.dir(d),
+      offset = side * (3.45 + hash(i, 36) * 1.68);
+    const x = q.x - v.z * offset,
+      z = q.z + v.x * offset;
+    if (onRoad(x, z) || insideBuilding(x, z) || r.clear(x, z)) continue;
+    if (side < 0 && d < r.walk + 13) continue;
+    const height = 10 + hash(i, 23) * 9;
+    gardens.push([x, z, height, i % 3]);
+    world.add("Tree", [{ x, z }], 0.21);
+  }
   for (const h of homes) {
     h.count = 0;
     h.boundingSphere = null;

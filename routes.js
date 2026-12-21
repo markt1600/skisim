@@ -41,7 +41,15 @@ export function path(r) {
     return mix(data[i], data[i + stride] ?? data[i], f % 1);
   }
   r.width = (d) =>
-    r.star && d < r.merge ? (d < r.walk ? 4 : 2.2) : station(r.w, d, 1, 0);
+    r.star && d < r.merge
+      ? d < r.entry - 4
+        ? 4
+        : d < r.entry + 12
+          ? 1.65
+          : 1.42 +
+            0.18 * Math.sin((d - r.entry) * 0.16) +
+            1.55 * clamp((d - r.merge + 12) / 12)
+      : station(r.w, d, 1, 0);
   r.sectionAt = (d, k) => station(r.section, d, 2, k) * 0.01;
   const bins = new Map();
   for (let d = 0; d < len; d += 2) {

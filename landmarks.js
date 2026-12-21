@@ -20,10 +20,10 @@ function onSide(r, d, w) {
   p.y = H(p.x, p.z);
   return p;
 }
-function rail(g, r, start, end, side, count) {
+function rail(g, r, start, end, side, count, flare = 0) {
   let prev;
   for (let d = start; d <= end; d += 2.6) {
-    const q = onSide(r, d, side);
+    const q = onSide(r, d, side + (prev ? 0 : flare));
     post(g, q.clone().add(V(0, -0.44, 0)), V(0, 1.61, 0), 0.072, 0x655039);
     post(g, q.clone().add(V(0, 1.17, 0)), V(0, 0.032, 0), 0.074, 0xe1eafa);
     for (let k = 0; k < count; k++)
@@ -297,6 +297,118 @@ function playArea(r, castle) {
   roofs.push([p.x, p.z, p.y + 3.8, footprint, "custom"]);
 }
 
+// Painted Cliff Turnaround stop 102476 and the lodge portico visible at
+// HBIdKSzf-Vk 00:11. Dimensions and sign lettering are reconstructed.
+function paintedCliff(g) {
+  const panel = (p, yaw, w, h, bg, lines) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.textAlign = "center";
+    for (const [text, y, size, color] of lines) {
+      ctx.fillStyle = color;
+      ctx.font = "bold " + size + "px Arial";
+      ctx.fillText(text, 256, y, 460);
+    }
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    const mesh = new T.Mesh(
+      new T.PlaneGeometry(w, h),
+      new T.MeshStandardMaterial({ map: texture, side: T.DoubleSide }),
+    );
+    mesh.position.copy(p);
+    mesh.rotation.y = yaw;
+    scene.add(mesh);
+  };
+  const stop = V(174.2, H(174.2, -3250.9), -3250.9);
+  const front = V(-0.97, 0, 0.24),
+    across = V(0.24, 0, 0.97);
+  const point = (x, y, z) =>
+    stop
+      .clone()
+      .addScaledVector(across, x)
+      .addScaledVector(front, z)
+      .add(V(0, y, 0));
+  for (const x of [-1.7, 1.7])
+    for (const z of [-1.7, 0]) {
+      const q = point(x, -0.35, z);
+      post(g, q, V(0, 3.03, 0), 0.115, 0x815236);
+      world.add("Shelter post", [q], 0.13);
+    }
+  const yaw = Math.atan2(front.x, front.z);
+  for (const [y, w, h, d, c] of [
+    [2.6, 4.2, 0.21, 2.45, 0x4c4137],
+    [2.76, 4.28, 0.15, 2.54, 0xe5f1fa],
+    [0.52, 3.3, 0.12, 0.56, 0x71472c],
+  ]) {
+    const a = point(0, y, -0.94);
+    box(g, c, a.x, a.y, a.z, w, h, d).rotation.y = yaw;
+  }
+  const pole = point(-1.99, 0, 0.08);
+  post(g, pole, V(0, 2.71, 0), 0.037, 0x737978);
+  world.add("Bus stop", [pole], 0.055);
+  panel(
+    pole
+      .clone()
+      .addScaledVector(front, 0.06)
+      .add(V(0, 2.25, 0)),
+    yaw,
+    0.51,
+    0.74,
+    "#f2f4eb",
+    [
+      ["BUS", 131, 117, "#18597b"],
+      ["Painted Cliff", 230, 73, "#192e3b"],
+      ["Turnaround", 306, 73, "#192e3b"],
+      ["102476", 446, 73, "#18597b"],
+    ],
+  );
+  const base = V(169, H(169, -3226.6), -3226.6),
+    angle = -2.36;
+  const at = (x, y, z) =>
+    V(x, y, z)
+      .applyAxisAngle(V(0, 1, 0), angle)
+      .add(base);
+  for (const x of [-3.25, 3.25])
+    for (const z of [0, -4.6]) {
+      const q = at(x, -1, z);
+      post(g, q, V(0, 5, 0), 0.24, 0x76452c);
+      world.add("Portico post", [q], 0.24);
+    }
+  for (const s of [-1, 1]) {
+    const eave = at(s * 4, 3.42, 0.08),
+      beam = at(0, 7.45, 0.08).sub(eave);
+    post(g, eave, beam, 0.19, 0x73412d);
+    for (const [dy, color] of [
+      [0, 0x34434c],
+      [0.19, 0xe2eef6],
+    ]) {
+      const p = at(s * 2, 5.56 + dy, -2.5);
+      box(g, color, p.x, p.y, p.z, 5.94, 0.18, 6.1).rotation.set(
+        0,
+        angle,
+        -s * 0.785,
+        "YXZ",
+      );
+    }
+  }
+  post(
+    g,
+    at(-3.28, 4.12, 0),
+    at(3.28, 4.12, 0).sub(at(-3.28, 4.12, 0)),
+    0.19,
+    0x73412d,
+  );
+  panel(at(0, 4.48, 0.27), angle, 1.98, 1.79, "#1c3039", [
+    ["▲", 181, 148, "#9cbc56"],
+    ["BLACKCOMB", 300, 64, "white"],
+    ["SPRINGS", 373, 64, "white"],
+    ["S U I T E S", 440, 39, "white"],
+  ]);
+}
 export function landmarks(routes, star) {
   playArea(
     routes.find((r) => r.name === "Magic Castle"),
@@ -368,29 +480,72 @@ export function landmarks(routes, star) {
 
   rand(493);
   const g = new T.Group();
-  // HBIdKSzf-Vk, 00:18. Low double rail and trailhead panel.
-  rail(g, star, star.walk + 0.6, star.walk + 18, 1.68, 2);
-  const entry = onSide(star, star.walk + 1.1, 1.71);
-  const approach = star.dir(star.walk);
-  const yaw = Math.atan2(-approach.x, -approach.z) + 0.25;
+  paintedCliff(g);
+  // Timber light standards at both sides of the driveway in G3DauznGXa4
+  // (06:27–06:46). The Painted Cliff turnaround is beyond the second one.
+  for (const [d, side] of [
+    [96, -3.32],
+    [115, 3.45],
+  ]) {
+    const q = onSide(star, d, side),
+      v = star.dir(d);
+    const yaw = Math.atan2(-v.x, -v.z);
+    const wood = (x, y, w, h, t, color = 0x885632) => {
+      const a = q.clone().addScaledVector(V(-v.z, 0, v.x), x);
+      const beam = box(g, color, a.x, q.y + y, a.z, w, h, t);
+      beam.rotation.y = yaw;
+    };
+    for (const x of [-0.29, 0.29]) wood(x, 1.4, 0.157, 2.8, 0.19);
+    wood(0, 2.53, 1.22, 0.205, 0.3);
+    wood(0, 1.29, 0.54, 0.1, 0.21);
+    wood(0, 1.94, 0.32, 0.54, 0.27, 0x252824);
+    wood(0, 1.95, 0.235, 0.33, 0.29, 0xe4dfc2);
+    wood(0, 2.24, 0.43, 0.09, 0.36, 0x2c2828);
+    world.add("Timber post", [q], 0.39);
+  }
+  // HBIdKSzf-Vk 00:18 and G3DauznGXa4 07:50. The board spans a bay
+  // facing into the footpath, with the arrow pointing along the fence.
+  const gate = star.entry;
+  rail(g, star, gate, gate + 18.3, 1.68, 2, 1.28);
+  const left = onSide(star, gate, 2.96),
+    right = onSide(star, gate + 2.6, 1.68);
+  const entry = left.clone().lerp(right, 0.5);
+  const railAxis = right.clone().sub(left).setY(0).normalize();
+  const yaw = Math.atan2(railAxis.z, -railAxis.x);
+  entry.addScaledVector(V(Math.sin(yaw), 0, Math.cos(yaw)), 0.117);
   const label = document.createElement("canvas");
   label.width = 512;
-  label.height = 244;
+  label.height = 168;
   const ink = label.getContext("2d");
-  ink.fillStyle = "#559b63";
-  ink.fillRect(0, 0, 512, 244);
+  const wash = ink.createLinearGradient(0, 0, 512, 0);
+  wash.addColorStop(0, "#44784d");
+  wash.addColorStop(1, "#779b42");
+  ink.fillStyle = wash;
+  ink.fillRect(0, 0, 512, 168);
   ink.fillStyle = "#f8fff8";
-  ink.font = "bold 78px sans-serif";
-  ink.fillText("Mountain", 138, 104, 345);
-  ink.fillText("Access", 138, 194, 280);
-  ink.fillText("←", 16, 146);
+  ink.font = "bold 68px Arial";
+  ink.fillText("Mountain", 133, 72, 350);
+  ink.fillText("Access", 133, 144, 280);
+  ink.beginPath();
+  for (const [x, y] of [
+    [19, 84],
+    [69, 56],
+    [69, 74],
+    [109, 74],
+    [109, 94],
+    [69, 94],
+    [69, 112],
+  ])
+    ink.lineTo(x, y);
+  ink.fill();
   const panel = new T.CanvasTexture(label);
   panel.colorSpace = T.SRGBColorSpace;
   panel.anisotropy = 4;
   const face = new T.Mesh(
-    new T.PlaneGeometry(1.18, 0.56),
+    new T.PlaneGeometry(1.34, 0.44),
     new T.MeshStandardMaterial({ map: panel, roughness: 0.78 }),
   );
+  face.name = "Mountain Access";
   face.rotation.y = yaw;
   face.position.copy(entry).add(V(0, 0.76, 0));
   scene.add(face);
@@ -400,8 +555,8 @@ export function landmarks(routes, star) {
     entry.x,
     entry.y + 0.76,
     entry.z,
-    1.19,
-    0.57,
+    1.35,
+    0.45,
     0.048,
   );
   back.rotation.y = yaw;
@@ -410,16 +565,16 @@ export function landmarks(routes, star) {
     g,
     0xe6f1fa,
     back.position.x,
-    entry.y + 1.06,
+    entry.y + 1.0,
     back.position.z,
-    1.21,
-    0.038,
+    1.37,
+    0.027,
     0.085,
   );
   cap.rotation.y = yaw;
   // G3DauznGXa4 08:11–08:34. Stacked rails flank the rock cut,
   // break between the trunks and turn back at the last post.
-  rail(g, star, star.walk + 18.8, star.merge - 29, 1.64, 2);
+  rail(g, star, gate + 18.2, star.merge - 29, 1.64, 2);
   rail(g, star, star.merge - 22, star.merge - 6, 1.64, 2);
   const end = onSide(star, star.merge - 6.4, 1.64);
   const across = onSide(star, star.merge - 6.4, 4.3).sub(end);
@@ -460,7 +615,7 @@ export function landmarks(routes, star) {
     }
   }
   for (let i = 0; i < 35; i++) {
-    let p = onSide(star, star.walk + 16 + rand() * 68, -2.36 - rand() * 1.4);
+    let p = onSide(star, star.walk + 12 + rand() * 51, -2.36 - rand() * 1.4);
     p.y += 0.22;
     boulder(g, p, 0.26 + rand() * 0.86);
   }
@@ -469,7 +624,7 @@ export function landmarks(routes, star) {
   for (let i = 0; i < 14; i++) {
     const p = onSide(
       star,
-      star.walk + 3 + rand() * 33,
+      gate + 3 + rand() * 33,
       (i % 2 ? 1 : -1) * (3.7 + rand() * 3),
     );
     const rise = 7 + rand() * 6;
@@ -483,7 +638,7 @@ export function landmarks(routes, star) {
       post(g, q.addScaledVector(v, 0.62), V(-v.z, 0.8, v.x), 0.013, 0x59544d);
     }
   }
-  let h = onSide(star, star.walk + 6, -1.81);
+  let h = onSide(star, gate + 8.4, -1.68);
   world.add("Hydrant", [h.clone()], 0.18);
   post(g, h, V(0, 1.13, 0), 0.141, 0xc9271f);
   post(g, h.clone().add(V(-0.24, 0.76, 0)), V(0.48, 0, 0), 0.078, 0xb81812);

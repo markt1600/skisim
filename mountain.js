@@ -101,6 +101,18 @@ const [relief, access, tracks] = await Promise.all(
 );
 tracks.wrapS = tracks.wrapT = T.RepeatWrapping;
 tracks.anisotropy = 8;
+const pavement = pixels(access);
+export function onRoad(x, z) {
+  const u = Math.round(512 + (x - 150) * 3),
+    v = Math.round(512 + (z + 3250) * 3);
+  return (
+    u >= 0 &&
+    u < 1024 &&
+    v >= 0 &&
+    v < 1024 &&
+    pavement[4 * (v * 1024 + u)] > 96
+  );
+}
 const cover = pixels(relief),
   dist = pixels(trails);
 export function gap(x, z) {
@@ -271,6 +283,7 @@ function ridgeMap() {
   return tex;
 }
 export const uniforms = {
+  approachEnd: { value: 0 },
   ridges: { value: ridgeMap() },
   bedrock: { value: cliff },
   obstacles: { value: obstacleMap },
@@ -348,7 +361,7 @@ export function shadows(x, z, trees) {
 const header = `
 #include <logdepthbuf_pars_fragment>
 varying vec3 piste;
-uniform float snowType,textureRelief,naturalCover,frozen;
+uniform float snowType,textureRelief,naturalCover,frozen,approachEnd;
 uniform sampler2D powder,tracked,drifts;
 uniform sampler2D bedrock,ridges;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
@@ -449,6 +462,9 @@ const land = material(`
  float depth=clamp(snowType+naturalCover*(.14*(info.r-.36)+(.056+.062*snowType)*pocket),0.,1.);
  float groom=(1.-smoothstep(.62,1.04,abs(piste.x)/max(1.,piste.z)))*step(1.,piste.z)*(1.-smoothstep(19.,34.,r));
  groom*=1.-depth;
+ // The hand-packed access track has boot scuffs, not groomer corduroy.
+ float pathSnow=step(1.,approachEnd)*step(1.,piste.z)*(1.-smoothstep(approachEnd-6.,approachEnd+5.,piste.y))*(1.-smoothstep(12.,28.,r));
+ groom*=1.-pathSnow;
  vec2 q=p+vec2(f,grit)*.11;
  vec3 drift=texture2D(drifts,p/79.+.03*f).rgb;
  vec3 fine=texture2D(powder,q/2.65).rgb;
@@ -474,6 +490,11 @@ const land = material(`
  float corr=cos(wave*136.6)*.036*(1.-smoothstep(.008,.035,fwidth(wave)));
  float stripe=(.5-smoothstep(.47,.50,seam))*.024;
  c+=groom*(corr+stripe);
+ vec2 sole=vec2(abs(piste.x)-.168,piste.y+.35*step(0.,piste.x));
+ sole.x+=.081*sin(piste.y*1.87);
+ sole.y=(fract(sole.y/.715)-.5)*.715;
+ float printDepth=1.-smoothstep(.68,1.21,length(sole/vec2(.083,.166)));
+ c-=pathSnow*(.026*churn+printDepth*(.07+.04*cos(sole.y*142.))*(1.-smoothstep(6.,15.,r)));
  vec2 curve=vec2(piste.x,piste.y);
  float marks=texture2D(tracks,curve/55.).r-.50;
  float worn=texture2D(tracks,mat2(.89,-.46,.46,.89)*q/91.).r-.50;
@@ -521,7 +542,13 @@ const land = material(`
  float facets=texture2D(grain,p*.00023, -2.).r;
  vec3 forestColor=vec3(.035,.07,.082)+(.057*light+.034*grit+.064*f+.13*pow(crowns,3.)+.064*facets);
  c=mix(c,forestColor,woods*.99);
- c=mix(c,vec3(.34,.326,.315)+grit*.15+grainy*.089,smoothstep(.38,.69,road.r));
+ // The plough leaves dirty, irregular rims along the turnaround.
+ float pavement=smoothstep(.35,.64,road.r+.19*(grit-.5)+.1*(detail-.5));
+ float thaw=smoothstep(.44,.67,grit*.44+f*.38+detail*.18);
+ vec3 asphalt=vec3(.38,.37,.355)+.11*detail+.055*grainy-.094*thaw;
+ asphalt+=vec3(.061,.075,.089)*thaw*(1.-abs(normalize(v).y));
+ c=mix(c,asphalt,pavement);
+ c*=1.-.18*road.g*(1.-pavement)*smoothstep(.17,.5,road.r);
  // Preserve the mapped forest openings and shaded faces without tinting
  // the foreground snow with the satellite capture's blue cast.
  c*=1.+mapped*.26*(reflectance-.12-.64*snow);
@@ -628,6 +655,7 @@ geo.setAttribute("surface", surface);
 let route;
 export function surfaceFor(r, snow = "natural") {
   route = r;
+  uniforms.approachEnd.value = r.star ? r.walk + 2 : 0;
   uniforms.frozen.value = +(snow === "ice");
   if (snow === "ice") snow = "0";
   uniforms.naturalCover.value = +(snow === "natural");
@@ -675,6 +703,7 @@ export function snowAt(x, z) {
 export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
   if (!coord) return 0;
   const [u, v, w] = coord;
+  if (route?.star && v < route.entry + 3 && onRoad(a, b)) return 0;
   const rough =
     clamp(Math.abs(u) / Math.max(w, 1) - 0.52) +
     snowAt(a, b) * (route?.style?.local?.(v, 1) ?? 1);
@@ -683,16 +712,19 @@ export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
     Math.sin(a * 1.91 + b * 0.87) * Math.sin(b * 1.56 - a * 0.72) * 0.057;
   let berm = 0;
   if (route?.star && v < route.merge && w > 0) {
-    const walking = v < route.walk;
-    const edge = walking ? 3.15 : 1.05;
-    const gap = Math.abs(u) - edge;
-    const high = walking ? 0.65 : u < 0 ? 1.02 : 0.36;
+    const driveway = v < route.cross;
+    const gap = Math.abs(u) - (driveway ? 2.6 : w - 0.53);
+    const high = driveway
+      ? 0.71
+      : u < 0
+        ? 0.56 + 0.28 * clamp((v - route.walk) / 6)
+        : 0.41;
     const strength =
       clamp((route.merge - v) / 8) *
       clamp((v - 3) / 6) *
-      (walking
-        ? clamp((route.walk - v - 17) / 8)
-        : clamp((v - route.walk) / 4));
+      (driveway
+        ? clamp((route.cross - v - 2) / 6)
+        : clamp((v - route.entry + 2) / 3));
     berm =
       high *
       strength *

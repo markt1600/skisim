@@ -787,6 +787,13 @@ function animate(now) {
     moveLifts(t, r, d);
     traffic(r, pos, d, crowded);
     flurry(snowing);
+    // A short glance towards the fence on the approach. Leave the camera
+    // alone while the player looks around or uses the chase view.
+    const glance =
+      walk && auto && !drag && !chase
+        ? Math.exp(-(((d - r.entry + 3.4) / 4.1) ** 2)) *
+          clamp(1 - Math.hypot(lookX, lookY) * 3)
+        : 0;
     view({
       pos,
       dir,
@@ -795,8 +802,8 @@ function animate(now) {
       motion,
       t,
       speed,
-      lookX,
-      lookY,
+      lookX: lookX - glance * (innerWidth < innerHeight ? 0.71 : 0.36),
+      lookY: lookY - glance * 0.09,
       fall: clamp(Math.min((2.1 - fall) * 3, fall * 3)),
       chase,
       ride: r.line,
@@ -829,7 +836,11 @@ function animate(now) {
     $("detail").textContent =
       (r.star
         ? walk
-          ? "Walk to Painted Cliff Road"
+          ? d < r.cross - 4
+            ? "Walk to Painted Cliff Road"
+            : d < r.entry - 4
+              ? "Cross Painted Cliff turnaround"
+              : "Mountain Access · walk to the hydrant"
           : d < r.merge
             ? "Ski-out trail"
             : "Lower Merlin’s"
