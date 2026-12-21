@@ -18,7 +18,8 @@ import {
   roofs,
   gap,
 } from "./mountain";
-import { runs, star, distance, nearest } from "./routes";
+import { chapters } from "./star-chapters";
+import { choices as runs, skiHome, star, distance, nearest } from "./routes";
 import { moveLifts, lifts, rideRoute } from "./lifts";
 import { corridors, neighborhood, forest, markers, refresh } from "./objects";
 import { planLine, guide, checkpoint } from "./avoidance.js";
@@ -252,11 +253,13 @@ panel.onclick = (e) => {
 const label = (r) =>
   r.near
     ? "Nearby substitute"
-    : r.star
-      ? "Estimated access"
-      : r.approx
-        ? "Estimated section"
-        : "Mapped line";
+    : r.home
+      ? "Estimated ski-in"
+      : r.star
+        ? "Estimated ski-out"
+        : r.approx
+          ? "Estimated section"
+          : "Mapped line";
 function picker(tab = "all", multi = false) {
   dialog(
     '<h2>Explore the mountain</h2><input id="find" type="search" placeholder="Search runs and lifts" aria-label="Search runs and lifts"><div class="filters"><select id="zone" aria-label="Mountain"><option value="all">Both mountains</option><option>Whistler</option><option>Blackcomb</option><option value="lift">Lift rides</option></select><select id="level" aria-label="Difficulty"><option value="">All levels</option><option value="1">Green</option><option value="2">Blue</option><option value="3">Black</option><option value="4">Double black</option><option value="5">Parks</option></select></div><p id="count"></p><div id="list"></div>',
@@ -433,7 +436,7 @@ async function footage() {
       ' recordings. Labels link to likely features and can be wrong. Videos may cross several runs. Earlier preview checks are listed separately.</p><input id="find" type="search" placeholder="Search both mountains" aria-label="Search footage"><div id="footList"></div>',
   );
   const field = $("find");
-  field.value = r.line ? "" : r.name;
+  field.value = r.home ? star.name : r.line ? "" : r.name;
   function draw() {
     const list = $("footList");
     list.replaceChildren();
@@ -474,21 +477,45 @@ async function footage() {
           (info.observation
             ? "Sample views — " + info.observation + "."
             : "No matching recording found. Width and pitch are terrain estimates.");
+        if (item.name === star.name)
+          note.textContent =
+            "Two estimated access lines. Ski in from Lower Cruiser or walk across Painted Cliff Road and ski out to Merlin’s. Expand each video for landmark timestamps.";
         list.append(note);
       }
-      function link(url, label) {
+      function link(url, label, parent = list) {
         const a = document.createElement("a");
         a.href = url;
         a.target = "_blank";
         a.rel = "noopener noreferrer";
         a.textContent = label;
-        list.append(a);
+        parent.append(a);
       }
       for (const clip of item.clips) {
         link(
           "https://www.youtube.com/watch?v=" + clip.id,
           clip.match + " · " + clip.by + " — " + clip.title,
         );
+        if (item.name === star.name && chapters[clip.id]) {
+          const details = document.createElement("details");
+          const summary = document.createElement("summary");
+          summary.textContent =
+            "Landmarks and route changes · " +
+            chapters[clip.id].length +
+            " views";
+          details.append(summary);
+          list.append(details);
+          for (const [s, caption] of chapters[clip.id]) {
+            link(
+              "https://www.youtube.com/watch?v=" + clip.id + "&t=" + s + "s",
+              Math.floor(s / 60) +
+                ":" +
+                String(s % 60).padStart(2, "0") +
+                " · " +
+                caption,
+              details,
+            );
+          }
+        }
         const views = info?.refs
           .filter((a) => a[0] === clip.id)
           .flatMap((a) => a.slice(1));
@@ -625,20 +652,22 @@ function finish() {
   }
   speed = 0;
   sync();
-  let choices = r.line
-    ? runs
-        .filter((a) => !a.near && !a.star)
-        .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
-        .slice(0, 4)
-    : lifts
-        .map((l) =>
-          rideRoute(
-            l,
-            l.peak && l.at(l.len).distanceTo(pos) < l.at(0).distanceTo(pos),
-          ),
-        )
-        .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
-        .slice(0, 3);
+  let choices = r.home
+    ? [star]
+    : r.line
+      ? runs
+          .filter((a) => !a.near && !a.star)
+          .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
+          .slice(0, 4)
+      : lifts
+          .map((l) =>
+            rideRoute(
+              l,
+              l.peak && l.at(l.len).distanceTo(pos) < l.at(0).distanceTo(pos),
+            ),
+          )
+          .sort((a, b) => a.at(0).distanceTo(pos) - b.at(0).distanceTo(pos))
+          .slice(0, 3);
   dialog(
     "<h2>" +
       (r.line ? "Arrived" : "Run complete") +
@@ -647,7 +676,11 @@ function finish() {
       " · " +
       distance(r.len) +
       "</p><h3>" +
-      (r.line ? "Nearby runs" : "Nearby lifts") +
+      (r.home
+        ? "Continue on foot to the ski-out"
+        : r.line
+          ? "Nearby runs"
+          : "Nearby lifts") +
       '</h3><div id="next"></div><button class="primary" id="again">Replay</button><button class="row" id="more">Explore all runs and lifts</button>',
   );
   for (let a of choices) {
@@ -672,7 +705,7 @@ function step(dt) {
     snowing = clamp((uniforms.storm.value - 0.38) * 2);
   }
   if (fall > 0) {
-    movePeople(r, pos, pos, d, dt, crowded, 0, false);
+    movePeople(r, pos, pos, d, dt, crowded && !r.home, 0, false);
     const next = pos.clone().addScaledVector(slide, dt);
     if (obstacle(pos, next)) slide.setScalar(0);
     else {
@@ -703,7 +736,7 @@ function step(dt) {
     lean = motion.roll;
     if (auto) guide(r, d, pos, plan);
     const solid = obstacle(before, pos);
-    const other = movePeople(r, before, pos, d, dt, crowded, speed);
+    const other = movePeople(r, before, pos, d, dt, crowded && !r.home, speed);
     const hit = other && (!solid || other.t < solid.t) ? other : solid;
     strain = motion.stress;
     if (
@@ -785,7 +818,7 @@ function animate(now) {
     contact.slide = Math.max(contact.slide, motion.skid);
     forest(pos.x, pos.z, r);
     moveLifts(t, r, d);
-    traffic(r, pos, d, crowded);
+    traffic(r, pos, d, crowded && !r.home);
     flurry(snowing);
     // A short glance towards the fence on the approach. Leave the camera
     // alone while the player looks around or uses the chase view.
@@ -834,25 +867,33 @@ function animate(now) {
     ).toLocaleString("en-US");
     $("scrub").value = ((d - begin()) / (end() - begin())) * 1000;
     $("detail").textContent =
-      (r.star
-        ? walk
-          ? d < r.cross - 4
-            ? "Walk to Painted Cliff Road"
-            : d < r.entry - 4
-              ? "Cross Painted Cliff turnaround"
-              : "Mountain Access · walk to the hydrant"
-          : d < r.merge
-            ? "Ski-out trail"
-            : "Lower Merlin’s"
-        : r.line
-          ? "Lift ride"
-          : r.near
-            ? "Nearby substitute"
-            : r.approx
-              ? "Estimated section"
-              : ["", "Easy", "Intermediate", "Advanced", "Expert", "Park"][
-                  r.d
-                ]) +
+      (r.home
+        ? d < r.turn - 20
+          ? "Lower Cruiser approach"
+          : d < r.cut - 10
+            ? "Residential Access"
+            : d < r.cabins
+              ? "Mountain Star · forest cut"
+              : "Townhouse passage"
+        : r.star
+          ? walk
+            ? d < r.cross - 4
+              ? "Walk to Painted Cliff Road"
+              : d < r.entry - 4
+                ? "Cross Painted Cliff turnaround"
+                : "Mountain Access · walk to the hydrant"
+            : d < r.merge
+              ? "Ski-out trail"
+              : "Lower Merlin’s"
+          : r.line
+            ? "Lift ride"
+            : r.near
+              ? "Nearby substitute"
+              : r.approx
+                ? "Estimated section"
+                : ["", "Easy", "Intermediate", "Advanced", "Expert", "Park"][
+                    r.d
+                  ]) +
       "  ·  " +
       distance(Math.max(0, end() - d)) +
       " remaining";
@@ -861,7 +902,7 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 corridors.push(...lifts);
-neighborhood(star);
+neighborhood(star, skiHome);
 
 landmarks(runs, star);
 for (const [, , , polygon, custom] of roofs) {

@@ -176,7 +176,7 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
     const target = r.at(d + look),
       ahead = r.dir(d + look);
     bend = clamp(1 - axis.dot(r.dir(d + look * 1.5)));
-    const narrow = r.star && d < r.merge;
+    const narrow = (r.star && d < r.merge) || (r.home && d > r.turn - 28);
     const phase =
       (d + look) * (r.style?.trees ? 0.145 : r.style?.exposed ? 0.086 : 0.104) +
       0.86 * Math.sin(d * 0.021) +
@@ -193,7 +193,9 @@ export function advance(m, r, p, d, speed, auto, keys, dt, pace) {
     const error = wrap(Math.atan2(target.x - p.x, p.z - target.z) - m.yaw);
     const grade = (centre.y - r.at(d + 20).y) / 20;
     const limit = narrow
-      ? 4.4
+      ? r.home && Math.abs(d - r.turn) < 14
+        ? 2.5
+        : 4.4
       : pace *
         (r.style?.pace ?? 1) *
         (r.style?.local?.(d + look, 0) ?? 1) *

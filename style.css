@@ -589,6 +589,16 @@ body.compact.manual #touch {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+#footList summary {
+  padding: 8px 0;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+#footList details a {
+  padding-left: 12px;
+  border-left: 2px solid #69c9db;
+}
 #footList h3 {
   margin: 22px 0 5px;
 }

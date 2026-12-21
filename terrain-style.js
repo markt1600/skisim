@@ -108,6 +108,7 @@ group(
 );
 export function styleFor(r) {
   const profile = profiles[r.m + "/" + r.name];
+  if (r.home) return { type: "access", bank: 0, ...presets.access, pace: 0.58 };
   if (r.star) return { type: "access", bank: 0, ...presets.access };
   // The narrow lip opens onto the glacier. Preserve the local half-widths
   // instead of imposing the alpine bowl minimum on the entire descent.

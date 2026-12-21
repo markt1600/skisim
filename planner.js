@@ -194,7 +194,8 @@ export function buildNetwork(runs, rides, height) {
       ends.delete(q);
       for (const edge of q.edges) {
         const p = edge.to;
-        if (edge.travel && (q.route.near || q.route.star)) continue;
+        if (edge.travel && (q.route.near || q.route.star || q.route.home))
+          continue;
         // No chain of sideways jumps as a shortcut across a mountainside.
         if (!edge.travel && q !== origin && !state.travel) continue;
         const repeat = edge.travel && (excluded.has(q.route) || used.has(q.id));

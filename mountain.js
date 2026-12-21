@@ -153,6 +153,9 @@ function sample(a, n, x, z, s) {
 // Form a skiable bench across steep traverses. Sample directly under
 // the projected centre so longitudinal pitch and rollers are preserved.
 export function H(x, z) {
+  return routeHeight(x, z, route);
+}
+export function routeHeight(x, z, route) {
   const ground = bareEarth(x, z);
   const saddle = route?.style?.type === "saddle";
   if (saddle) {
@@ -181,6 +184,24 @@ export function H(x, z) {
       weight *
         (0.77 * (centre - ground) * cut * cut * (3 - 2 * cut) +
           bank * (side > 0 ? 1.9 : 0.6))
+    );
+  }
+  if (route.home) {
+    // Limit the cut where both arms of the switchback share a bank.
+    const half = Math.min(width, 7.7),
+      edge = Math.abs(side) - half;
+    const w =
+      clamp((3 - edge) / 3.6) *
+      clamp(Math.min(d, route.len - d) / 10) *
+      clamp((Math.abs(d - route.turn) + 3) / 14);
+    const centre = bareEarth(x + side * vz, z - side * vx);
+    const berm =
+      clamp((d - 105) / 40) *
+      clamp((route.turn - 10 - d) / 35) *
+      Math.exp(-(((edge - 1.1) / 1.05) ** 2)) *
+      (side > 0 ? 0.52 : 0.21);
+    return (
+      ground + clamp(centre - ground, -4, 4) * 0.94 * w * w * (3 - 2 * w) + berm
     );
   }
   const blend =
@@ -560,7 +581,15 @@ const land = material(`
  float thaw=smoothstep(.44,.67,grit*.44+f*.38+detail*.18);
  vec3 asphalt=vec3(.38,.37,.355)+.11*detail+.055*grainy-.094*thaw;
  asphalt+=vec3(.061,.075,.089)*thaw*(1.-abs(normalize(v).y));
- c=mix(c,asphalt,pavement);
+ // Short brick walk at the homes and apron before Painted Cliff Road.
+ float apron=step(1.,approachEnd)*step(1.,piste.z)*(1.-smoothstep(9.,19.,r))*max(1.-smoothstep(4.,4.25,abs(piste.y-3.)),1.-smoothstep(.92,1.04,abs(piste.y-130.)));
+ apron*=1.-smoothstep(1.05,1.16,abs(piste.x))*(1.-pavement);
+ vec2 brick=piste.xy/vec2(.31,.156);
+ brick.x+=.5*mod(floor(brick.y),2.);
+ vec2 joint=abs(fract(brick)-.5);
+ float mortar=smoothstep(.44,.498,max(joint.x,joint.y));
+ asphalt=mix(asphalt,vec3(.44,.403,.357)+.07*grit-.086*mortar+.032*sin(dot(floor(brick),vec2(71.,37.))),apron);
+ c=mix(c,asphalt,max(apron,pavement));
  c*=1.-.18*road.g*(1.-pavement)*smoothstep(.17,.5,road.r);
  // Preserve the mapped forest openings and shaded faces without tinting
  // the foreground snow with the satellite capture's blue cast.

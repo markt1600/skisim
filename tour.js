@@ -1,5 +1,5 @@
 import { buildNetwork } from "./planner";
-import { runs, distance } from "./routes";
+import { choices as runs, distance } from "./routes";
 import { lifts, rideRoute } from "./lifts";
 import { bareEarth, imagery } from "./mountain";
 const $ = (id) => document.getElementById(id);

@@ -186,6 +186,15 @@ export function forest(x, z, r) {
         })
       )
         continue;
+      if (
+        a > 145 &&
+        a < 164 &&
+        b > -3249 &&
+        b < -3222 &&
+        accessRoute &&
+        Math.abs(accessRoute.surface(a, b)[0]) < 8.5
+      )
+        continue;
       if (a > 118 && a < 181 && b > -3275 && b < -3220) {
         if (
           onRoad(a, b) ||
@@ -207,7 +216,7 @@ export function forest(x, z, r) {
                   l / 2 + 2 &&
                 Math.abs((a - x) * Math.sin(y) + (b - z) * Math.cos(y)) < 7,
             ))) ||
-        r.clear?.(a, b) ||
+        (r.home ? r.clear(a, b, 4.2) : r.clear?.(a, b)) ||
         ((a - 150) ** 2 + (b + 3250) ** 2 < 31000 && accessRoute?.clear(a, b))
       )
         continue;
@@ -459,9 +468,22 @@ for (const h of homes) {
   h.frustumCulled = true;
 }
 
-export function neighborhood(r) {
+export function neighborhood(r, home) {
   accessRoute = r;
   gardens.length = 0;
+  for (let i = 0; i < 60; i++) {
+    const d = home.turn + 9 + i * 3.04;
+    if (d > home.cabins + 2) break;
+    const q = home.at(d),
+      v = home.dir(d),
+      off = (i % 2 ? 1 : -1) * (home.width(d) + 2.9 + hash(i, 38) * 2.5);
+    const x = q.x - v.z * off,
+      z = q.z + v.x * off;
+    if (home.clear(x, z, 2.85) || insideBuilding(x, z) || onRoad(x, z))
+      continue;
+    gardens.push([x, z, 9 + hash(i, 56) * 8, i % 3]);
+    world.add("Tree", [{ x, z }], 0.21);
+  }
   // Leave the ploughed road clear, then close the canopy beside the narrow cut.
   for (let i = 0; i < 42; i++) {
     const d = r.entry + 2 + i * 2.08,
@@ -538,7 +560,7 @@ export function neighborhood(r) {
           dz = half + 0.94 + k * 0.48;
         const a = x + Math.cos(yaw) * dx + Math.sin(yaw) * dz,
           b = z - Math.sin(yaw) * dx + Math.cos(yaw) * dz;
-        if (Math.abs(r.surface(a, b)[0]) > 3.1) {
+        if (!home.clear(a, b) && Math.abs(r.surface(a, b)[0]) > 3.1) {
           world.add("Tree", [{ x: a, z: b }], 0.13);
           gardens.push([
             a,
@@ -561,7 +583,13 @@ export function markers(r) {
   let poles = batch(sticks, 1000);
   // Sparse boundary markers instead of paired gates on forest trails.
   for (
-    let d = r.star ? r.merge : r.style.type === "play" ? r.len : 12;
+    let d = r.home
+      ? r.len
+      : r.star
+        ? r.merge
+        : r.style.type === "play"
+          ? r.len
+          : 12;
     d < r.len;
     d += r.style.trees ? 205 : r.style.exposed ? 53 : 88
   ) {
@@ -575,7 +603,7 @@ export function markers(r) {
       place(poles, x, H(x, z), z);
     }
   }
-  for (let d of r.star || r.len < 60 || r.style.trees ? [] : [24]) {
+  for (let d of r.star || r.home || r.len < 60 || r.style.trees ? [] : [24]) {
     let p = r.at(d),
       v = r.dir(d),
       s = sign(

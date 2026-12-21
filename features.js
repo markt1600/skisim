@@ -157,6 +157,10 @@ const ledges = new Map([
   ],
 ]);
 export function features(group, r) {
+  if (r.home) {
+    outcrop(group, r, 1, r.turn - 195, r.turn - 134, 2.2, 2.8);
+    outcrop(group, r, 1, r.turn - 119, r.turn - 48, 1.65, 3.1);
+  }
   const faces = ledges.get(r.name);
   if (faces) for (const args of faces) outcrop(group, r, ...args);
   // Andy M, whV06wp6D34 at 1:46–2:06. Offset shoulders frame the roll,

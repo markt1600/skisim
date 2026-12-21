@@ -283,6 +283,9 @@ try {
   await p.click("#footage");
   await p.fill("#find", "Mountain Star");
   await p.waitForSelector('#footList a[href*="G3DauznGXa4"]');
+  assert.equal(await p.locator("#footList details a").count(), 35);
+  await p.locator("#footList details summary").last().click();
+  await p.waitForSelector('#footList details a[href*="G3DauznGXa4&t=197s"]');
   await p.fill("#find", "The Saddle");
   await p.waitForSelector("#footList p");
   assert.match(
@@ -363,7 +366,31 @@ try {
       el.value = value;
       el.dispatchEvent(new Event("input"));
     }, n);
-  await choose("Mountain Star");
+  await choose("Mountain Star · Ski-in");
+  const inbound = await p.evaluate(async () => {
+    const { star, skiHome: h } = await import("/routes.js");
+    const { scene } = await import("/mountain.js");
+    const sign = scene.getObjectByName("Residential Access");
+    const [side, station] = h.surface(sign.position.x, sign.position.z);
+    return {
+      gap: h.at(h.len).distanceTo(star.at(0)),
+      side,
+      delta: station - h.turn,
+      narrow: h.width(h.cut + 25),
+      wide: h.width(h.turn - 80),
+    };
+  });
+  assert(
+    inbound.gap < 0.01 &&
+      inbound.side > 2 &&
+      Math.abs(inbound.delta - 10) < 2 &&
+      inbound.narrow < 1.6 &&
+      inbound.wide > 4,
+  );
+  await seek(999);
+  await p.waitForSelector("#next");
+  await p.locator("#next button").first().click();
+  assert.equal(await p.locator("#title").innerText(), "Mountain Star");
   const access = await p.evaluate(async () => {
     const { star } = await import("/routes.js");
     const { scene, onRoad } = await import("/mountain.js");

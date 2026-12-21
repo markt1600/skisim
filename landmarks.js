@@ -1,6 +1,6 @@
 import { world } from "./collisions.js";
 import * as T from "three";
-import { H, scene, V, clamp, roofs, cliff } from "./mountain";
+import { H, routeHeight, scene, V, clamp, roofs, cliff } from "./mountain";
 import { box, bake } from "./objects";
 const rand = T.MathUtils.seededRandom;
 function post(group, p, v, width, color) {
@@ -17,7 +17,7 @@ function onSide(r, d, w) {
     v = r.dir(d);
   p.x -= v.z * w;
   p.z += v.x * w;
-  p.y = H(p.x, p.z);
+  p.y = routeHeight(p.x, p.z, r);
   return p;
 }
 function rail(g, r, start, end, side, count, flare = 0) {
@@ -299,6 +299,153 @@ function playArea(r, castle) {
 
 // Painted Cliff Turnaround stop 102476 and the lodge portico visible at
 // HBIdKSzf-Vk 00:11. Dimensions and sign lettering are reconstructed.
+// G3DauznGXa4 05:16. A parked vehicle is a snapshot of that walk.
+function serviceVan(g, r) {
+  const d = 39,
+    offset = 2.16;
+  const base = onSide(r, d, offset),
+    dir = r.dir(d),
+    across = V(-dir.z, 0, dir.x);
+  const slope = (onSide(r, d + 2, offset).y - onSide(r, d - 2, offset).y) / 4;
+  const yaw = Math.atan2(-dir.x, -dir.z);
+  const at = (x, y, z) =>
+    base
+      .clone()
+      .addScaledVector(dir, -z)
+      .addScaledVector(across, x)
+      .add(V(0, y - slope * z, 0));
+  function part(c, x, y, z, w, h, l) {
+    const p = at(x, y, z);
+    box(g, c, p.x, p.y, p.z, w, h, l).rotation.set(
+      Math.atan(slope),
+      yaw,
+      0,
+      "YXZ",
+    );
+  }
+  const enamel = 0xd9dee2,
+    glass = 0x182534,
+    trim = 0x26272a;
+  part(trim, 0, 0.43, 0, 1.92, 0.29, 4.95);
+  part(enamel, 0, 0.88, 0, 1.91, 0.79, 4.77);
+  part(enamel, 0, 1.57, 0.39, 1.84, 0.91, 3.97);
+  part(glass, 0, 1.58, -1.61, 1.75, 0.61, 0.052);
+  part(0x9ba3aa, 0, 2.045, 0.38, 1.71, 0.07, 3.81);
+  part(trim, 0, 1.14, 2.391, 0.018, 1.68, 0.027);
+  for (const s of [-1, 1]) {
+    for (const z of [-1.52, 1.52]) {
+      const p = at(0.83 * s, 0.35, z);
+      post(g, p, across.clone().multiplyScalar(0.19 * s), 0.355, 0x191a1b);
+      post(
+        g,
+        at(1.017 * s, 0.35, z),
+        across.clone().multiplyScalar(0.019 * s),
+        0.184,
+        0x636869,
+      );
+    }
+    part(0xa01313, s * 0.85, 0.94, 2.404, 0.148, 0.51, 0.049);
+    part(glass, s * 0.436, 1.578, 2.389, 0.77, 0.59, 0.044);
+    part(glass, s * 0.929, 1.59, 1.03, 0.046, 0.604, 2.42);
+    part(glass, s * 0.929, 1.59, -0.918, 0.046, 0.604, 1.097);
+    part(trim, s * 0.959, 0.79, 0.1, 0.032, 0.057, 4.49);
+    part(trim, s * 1.05, 1.45, -1.35, 0.21, 0.23, 0.12);
+    for (let i = 0; i < 4; i++)
+      part(0x3172a0, s * 0.967, 1.071, 0.12 + i * 0.55, 0.026, 0.147, 0.147);
+  }
+  part(0xdcd9c5, 0, 0.84, 2.42, 0.41, 0.184, 0.025);
+  world.add("Parked van", [at(0, 0, -1.55), at(0, 0, 1.55)], 0.98);
+}
+function residentialAccess(g, r) {
+  const up = V(0, 1, 0);
+  let last;
+  for (let i = 0; i < 5; i++) {
+    const d = r.turn - 29 + i * 5.25;
+    const q = onSide(r, d, -r.width(d) - 0.7);
+    post(g, q.clone().add(V(0, -0.35, 0)), V(0, 1.74, 0), 0.036, 0xf26c22);
+    world.add("Boundary pole", [q], 0.05);
+    const top = q.clone().add(V(0, 1.04, 0));
+    if (last) {
+      const mid = top
+        .clone()
+        .lerp(last, 0.5)
+        .add(V(0, -0.13, 0));
+      for (const p of [last, top])
+        post(g, p, mid.clone().sub(p), 0.015, 0xed5415);
+    }
+    last = top;
+  }
+  for (const [d, offset, kind] of [
+    [r.turn + 10, 1, "access"],
+    [r.cut - 9, 1, "junction"],
+    [r.cut + 18, -1, "blaze"],
+    [r.cut + 34, 1, "blaze"],
+  ]) {
+    const foot = onSide(r, d, offset * (r.width(d) + 0.47));
+    const normal = r
+      .at(d - 6)
+      .sub(foot)
+      .setY(0)
+      .normalize();
+    const angle = Math.atan2(normal.x, normal.z);
+    post(g, foot.clone().add(V(0, -0.56, 0)), V(0, 10, 0), 0.217, 0x544337);
+    world.add("Tree", [foot], 0.24);
+    const face = foot.clone().addScaledVector(normal, 0.216);
+    const plate = (color, y, w, h) =>
+      (box(g, color, face.x, face.y + y, face.z, w, h, 0.038).rotation.y =
+        angle);
+    if (kind === "blaze") {
+      plate(0xff4926, 1.54, 0.238, 0.184);
+      continue;
+    }
+    if (kind === "junction") {
+      plate(0xf6af23, 1.81, 0.33, 0.37);
+      plate(0x1452a4, 1.46, 0.68, 0.19);
+      continue;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 512;
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#eceae1";
+    c.fillRect(0, 0, 320, 512);
+    c.fillStyle = "#18529d";
+    c.fillRect(4, 4, 312, 119);
+    c.fillStyle = "white";
+    c.font = "bold 39px Arial";
+    c.textAlign = "center";
+    c.fillText("RESIDENTIAL", 160, 54, 294);
+    c.fillText("ACCESS", 160, 103);
+    // Preserve the six-row layout without inventing destination names.
+    c.fillStyle = "#838784";
+    for (let i = 0; i < 6; i++) {
+      c.fillRect(22, 151 + 45 * i, 107 + ((i * 43) % 95), 11);
+      c.fillRect(273, 151 + 45 * i, 19, 11);
+    }
+    c.fillRect(13, 428, 294, 4);
+    const map = new T.CanvasTexture(canvas);
+    map.colorSpace = T.SRGBColorSpace;
+    const board = new T.Mesh(
+      new T.PlaneGeometry(0.46, 0.736),
+      new T.MeshStandardMaterial({ map }),
+    );
+    board.name = "Residential Access";
+    board.position.copy(face).add(V(0, 1.7, 0));
+    board.rotation.y = angle;
+    scene.add(board);
+    const stake = onSide(r, d - 2.3, r.width(d - 2.3) + 0.25);
+    post(g, stake.clone().add(V(0, -0.25, 0)), V(0, 1.72, 0), 0.079, 0xf67826);
+    world.add("Trail marker", [stake], 0.09);
+  }
+  const a = onSide(r, r.cut + 43, -2.12),
+    b = onSide(r, r.cut + 47, -2.69);
+  const axis = b.sub(a);
+  a.y += 0.25;
+  post(g, a, axis, 0.224, 0x5c4531);
+  post(g, a, axis.clone().normalize().multiplyScalar(-0.019), 0.189, 0xc39869);
+  post(g, a.clone().addScaledVector(up, 0.156), axis, 0.136, 0xe0edfa);
+  world.add("Log", [a, a.clone().add(axis)], 0.23);
+}
 function paintedCliff(g) {
   const panel = (p, yaw, w, h, bg, lines) => {
     const canvas = document.createElement("canvas");
@@ -481,6 +628,37 @@ export function landmarks(routes, star) {
   rand(493);
   const g = new T.Group();
   paintedCliff(g);
+  serviceVan(g, star);
+  residentialAccess(
+    g,
+    routes.find((r) => r.home),
+  );
+  for (const [d, side] of [
+    [94, -0.71],
+    [105, 0.88],
+    [117, -0.4],
+    [128, 0.34],
+  ]) {
+    const p = onSide(star, d, side);
+    const normal = V(
+      H(p.x - 0.3, p.z) - H(p.x + 0.3, p.z),
+      0.6,
+      H(p.x, p.z - 0.3) - H(p.x, p.z + 0.3),
+    ).normalize();
+    for (const [radius, height, color] of [
+      [0.338, 0.023, 0x403e39],
+      [0.304, 0.028, 0x666359],
+      [0.259, 0.032, 0x494843],
+    ]) {
+      const lid = new T.Mesh(
+        new T.CylinderGeometry(radius, radius, 0.022, 28),
+        new T.MeshStandardMaterial({ color }),
+      );
+      lid.position.copy(p).addScaledVector(normal, height);
+      lid.quaternion.setFromUnitVectors(V(0, 1, 0), normal);
+      g.add(lid);
+    }
+  }
   // Timber light standards at both sides of the driveway in G3DauznGXa4
   // (06:27–06:46). The Painted Cliff turnaround is beyond the second one.
   for (const [d, side] of [
