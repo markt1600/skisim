@@ -1,3 +1,4 @@
+import { ability, rideTurn } from "./ability";
 import { closeRider, resetClose, closePose } from "./riders";
 import { contactTime, obstacle } from "./collisions.js";
 import * as T from "three";
@@ -145,10 +146,16 @@ export function arrival(r) {
 
   if (r.line || r.len < 100) return;
   const rand = T.MathUtils.seededRandom;
-  rand(1203 + r.name.length);
+  // Stable encounters on replay, including routes with equal-length names.
+  let seed = 1203;
+  for (const c of r.m + r.name)
+    seed = (Math.imul(seed, 31) + c.charCodeAt(0)) >>> 0;
+  rand(seed);
   const spacing = r.style?.spacing ?? (r.d > 2 ? 118 : 55);
   for (let s = 44; s < r.len; s += spacing * (0.54 + rand() * 0.95)) {
     let i = people.length;
+    const skill = ability(r.d, rand());
+    const cruise = skill.speed * (0.86 + rand() * 0.28) * (r.style?.pace ?? 1);
     people.push({
       travel: s,
       variant: i,
@@ -161,9 +168,14 @@ export function arrival(r) {
       down: 0,
       q: null,
       phase: rand() * 6.28,
-      pace: (7 + rand() * 8) * (r.style?.pace ?? 1),
+      skill,
+      cruise,
+      pace: cruise,
+      heading: 0,
+      lean: 0,
+      wedge: 0,
       side: i % 2 ? -1 : 1,
-      turn: 0.084 + rand() * 0.052,
+      turn: skill.frequency * (0.84 + rand() * 0.32),
       size: 0.91 + rand() * 0.16,
       color: colors[i % colors.length],
       passed: false,
@@ -205,28 +217,35 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
       continue;
     }
     const width = r.width(u),
-      a = u * skier.turn * (skier.board ? 0.82 : 1) + skier.phase;
-    const v = r.dir(u),
+      v = r.dir(u),
       q = r.at(u);
+    const grade =
+      (H(q.x - v.x * 4, q.z - v.z * 4) - H(q.x + v.x * 4, q.z + v.z * 4)) / 8;
+    const arc = rideTurn(skier, u, width, grade, dt);
     let dodge = 0;
     for (const peer of nearby) {
       const delta = (peer.u - u) * Math.sign(skier.pace - peer.pace);
-      if (peer.side === skier.side && delta > 0 && delta < 14)
+      if (
+        peer.side === skier.side &&
+        delta > 0 &&
+        delta < 7 + skier.skill.reaction * 2.4
+      )
         dodge =
           skier.side *
           (skier.pace > peer.pace ? 1 : -1) *
           Math.min(width * 0.18, 1.4);
     }
-    skier.avoid = mix(skier.avoid, dodge, 1 - Math.exp(-dt * 3));
-    const offset =
-      skier.avoid +
-      skier.side *
-        (Math.min(width * 0.55, 6.5) +
-          Math.sin(a) *
-            Math.min(
-              skier.board ? 3.1 : 2.45,
-              width * (skier.board ? 0.205 : 0.16),
-            ));
+    skier.avoid = mix(
+      skier.avoid,
+      dodge,
+      1 - Math.exp(-dt * skier.skill.reaction),
+    );
+    const limit = Math.max(0, width - 0.55);
+    const offset = clamp(
+        skier.avoid + skier.side * (skier.lane + arc),
+      -limit,
+      limit,
+    );
     q.x -= v.z * offset;
     q.z += v.x * offset;
     const continuous = prev && u - first >= last;
@@ -238,7 +257,7 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
     skier.q = q;
     skier.u = u;
     skier.v = v;
-    skier.a = a;
+
     const distance = Math.hypot(q.x - to.x, q.z - to.z);
     if (distance < 3.7 && !skier.passed && Math.abs(speed - skier.pace) > 2) {
       passing(
@@ -299,11 +318,11 @@ export function traffic(r, pos, d, enabled) {
     const distance = Math.hypot(q.x - pos.x, q.z - pos.z);
     const fall = clamp(Math.min((2.1 - skier.down) * 3.6, skier.down * 2.6));
     q.y = H(q.x, q.z) + 0.05 + (distance < 30 ? snowRelief(q.x, q.z) : 0);
-    let yaw = Math.atan2(-v.x, -v.z) - Math.cos(a) * skier.side * 0.245;
+    let yaw = Math.atan2(-v.x, -v.z) + skier.heading;
     let pitch = Math.atan(
       (H(q.x + v.x, q.z + v.z) - H(q.x - v.x, q.z - v.z)) * 0.5,
     );
-    let lean = -Math.sin(a) * skier.side * 0.42;
+    let lean = skier.lean;
     let size = skier.size * clamp(Math.min(u - first, r.len - u) / 8, 0.12, 1);
     const roll = skier.side * fall * 1.49;
     const feet = q.clone();
@@ -335,7 +354,7 @@ export function traffic(r, pos, d, enabled) {
       put(
         coat,
         hip,
-        yaw + lean * 0.32 - (skier.board ? 1.06 : 0),
+        yaw + lean * 0.32 + (skier.board ? skier.stance * 1.06 : 0),
         pitch * (0.3 + 0.7 * fall),
         roll - lean * (1 - fall),
         size,

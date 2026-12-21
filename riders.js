@@ -387,6 +387,8 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
     swing = Math.cos(p.a),
     pressure = Math.abs(lean),
     style = p.variant;
+  const learning = p.skill.name === "novice" ? 1 - fall : 0;
+  const wedge = p.wedge * (1 - fall);
   const tuck = clamp((p.pace - 8) * 0.09) * (1 - fall),
     twist = snowboard ? stance * (1.07 + 0.16 * turn) : lean * 0.45;
   root.visible = true;
@@ -425,18 +427,22 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
   for (const { s, ski, leg, pant, upper, lower, hand, pole } of sides) {
     ski.visible = pole.visible = !snowboard;
     const foot = V(
-      snowboard ? 0 : s * (0.164 + fall * 0.18),
+      snowboard ? 0 : s * (0.164 + wedge * 0.38 + fall * 0.18),
       0.215,
       snowboard ? s * 0.265 : s * lean * 0.11,
     );
     ski.position.set(foot.x, 0, foot.z);
-    ski.rotation.set(0.018 * s * turn, s * (0.018 + fall * 0.46), -lean * 0.88);
+    ski.rotation.set(
+      0.018 * s * turn,
+      s * (0.018 + wedge + fall * 0.46),
+      -lean * 0.88,
+    );
     const knee = foot
       .clone()
       .lerp(hip, 0.49)
       .add(
         V(
-          snowboard ? -0.16 * stance : 0.115 * lean,
+          snowboard ? -0.16 * stance : 0.115 * lean - s * wedge * 0.28,
           0.031,
           snowboard ? s * 0.103 : -0.17 - 0.086 * tuck,
         ),
@@ -451,15 +457,19 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
     const joint = (x, y, z) =>
       V(x, y, z).applyQuaternion(body.quaternion).add(hip);
     const shoulder = joint(0.202 * s, 0.422, -0.01),
-      plant = clamp(-s * swing * p.side) * (1 - tuck);
+      plant = clamp(-s * swing * p.side) * (1 - tuck) * (1 - learning);
     const elbow = joint(
-      s * (snowboard ? 0.42 : 0.32) + s * 0.1 * fall,
+      s * ((snowboard ? 0.42 : 0.32) + learning * 0.06) + s * 0.1 * fall,
       0.219 + 0.067 * s * turn,
       -0.02 + 0.061 * s * swing,
     );
     const wrist = joint(
-      s * (snowboard ? 0.59 : 0.39) + s * 0.12 * fall,
-      0.112 + 0.17 * tuck - 0.095 * plant + (snowboard ? 0.13 * s * turn : 0),
+      s * ((snowboard ? 0.59 : 0.39) + learning * 0.14) + s * 0.12 * fall,
+      0.112 +
+        0.21 * learning +
+        0.17 * tuck -
+        0.095 * plant +
+        (snowboard ? 0.13 * s * turn : 0),
       snowboard ? -0.12 : -0.296 - 0.12 * plant,
     );
     span(upper, elbow, shoulder, 0.19);

@@ -35,7 +35,8 @@ export async function impactTest(browser, url) {
    skier.travel=100;skier.turn=0;skier.phase=0;
    const initial=pos.clone();
    if(kind==="person"){
-     skier.side=1;pos.addScaledVector(V(-dir.z,0,dir.x),Math.min(r.width(100)*.55,6.5));
+     skier.side=1;movePeople(r,pos,pos,d,0,true,0,false);
+     pos.copy(skier.q);
    }else{
      crowded=false;
      const side=V(-dir.z,0,dir.x);

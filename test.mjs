@@ -1,3 +1,4 @@
+import "./ability-test.mjs";
 import { tourTest } from "./tour-test.mjs";
 import { chromium } from "playwright";
 import { impactTest } from "./impact-test.mjs";

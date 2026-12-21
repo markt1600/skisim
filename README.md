@@ -12,6 +12,8 @@ The planner uses directed trail sections, close junctions, terrain heights and l
 
 **Ride settings → Other riders** switches between mixed traffic, skiers, snowboarders and an empty slope. Close riders have articulated limbs, helmets, goggles, gear and separate skiing and snowboarding motions. Distant riders use simpler models to preserve frame rate.
 
+Both skiers and snowboarders have novice, intermediate, advanced and pro profiles. Green runs favor learners, blues favor intermediates, and black and double-black terrain attracts stronger riders. Parks have a separate mix. The proportions are simulation choices. Beginners brake more through turns, spread their arms for balance and use a snowplow or a board sideslip. More skilled riders link faster turns, lean further and react earlier when passing. Narrow terrain slows everyone. The mix is repeatable for each run and independent of the player's Auto pace.
+
 ## Snow, movement and weather
 
 Try **Ride settings → Snow surface → Hard ice**, then repeat the same descent in **Deep powder**. Ice reduces braking and edge hold. In Natural mode, the same patch pattern controls highlights and traction. Ski loading changes flex, lean and the grooves in the snow. Convex rolls can briefly lift the skis, and landings compress the legs. The snow deformation is local to the rendering mesh. Ski physics uses the underlying terrain and surface type.
