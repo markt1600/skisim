@@ -23,7 +23,7 @@ export async function impactTest(browser, url) {
     for (const [file, code] of [
       [
         "traffic",
-        "window.testCrowd=()=>people;window.fallenPose=()=>Math.abs(base.instanceMatrix.array[5]);",
+        "window.testCrowd=()=>people;window.fallenPose=()=>Math.abs(Math.cos(closePose()));",
       ],
       [
         "main",

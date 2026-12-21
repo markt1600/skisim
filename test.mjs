@@ -1,3 +1,4 @@
+import { tourTest } from "./tour-test.mjs";
 import { chromium } from "playwright";
 import { impactTest } from "./impact-test.mjs";
 import { createServer } from "vite";
@@ -92,6 +93,7 @@ async function page(options = {}) {
   return p;
 }
 try {
+  await tourTest(browser, server.resolvedUrls.local[0]);
   await impactTest(browser, server.resolvedUrls.local[0]);
   let p = await page();
   const motionReport = await p.evaluate(async () => {

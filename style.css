@@ -616,3 +616,194 @@ body.compact.manual #touch {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+
+#trip {
+  position: absolute;
+  top: 215px;
+  left: 3%;
+  background: #071e37db;
+  color: #91efff;
+  padding: 10px 16px;
+  font-weight: bold;
+  border-radius: 24px;
+  font-size: 14px;
+}
+#trip[hidden] {
+  display: none;
+}
+.pickMode,
+.tripActions,
+.legend,
+.leg,
+#chosen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pickMode {
+  background: #041629;
+  border-radius: 13px;
+  padding: 4px;
+  margin-bottom: 14px;
+}
+.pickMode button,
+.tripActions button {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.pickMode .picked {
+  background: #29435e;
+  color: #91efff;
+  font-weight: 700;
+}
+.tripActions .primary {
+  flex: 2;
+}
+#list.checklist {
+  max-height: 32dvh;
+}
+.checklist .row:after {
+  content: "+";
+  font-size: 20px;
+  color: #93e8fa;
+  width: 24px;
+}
+.checklist .row[aria-pressed="true"] {
+  background: #1a4057;
+}
+.checklist .row[aria-pressed="true"]:after {
+  content: "✓";
+}
+#chosen {
+  overflow-x: auto;
+  padding: 10px 0;
+  touch-action: pan-x;
+  scrollbar-width: thin;
+}
+#chosen button {
+  flex-shrink: 0;
+  border-radius: 15px;
+  padding: 7px 11px;
+  background: #254562;
+  color: #eefaff;
+  font-size: 13px;
+}
+.tripStats {
+  margin: -10px 0 14px;
+  color: #c1d6e7;
+  font-size: 14px;
+}
+#tripMap {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+}
+.legend {
+  font-size: 12px;
+  justify-content: center;
+  gap: 15px;
+  color: #c6deef;
+  margin: 10px 0;
+}
+.legend span:before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  border-top: 3px solid #52e7ff;
+  margin: 0 5px 3px 0;
+}
+.legend span:nth-child(2):before {
+  border-color: white;
+}
+.legend span:nth-child(3):before {
+  border-top: 3px dashed #ffd06e;
+}
+.legend span:nth-child(4):before {
+  border-color: #ff8e80;
+}
+#steps {
+  position: relative;
+  max-height: 26dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+}
+.leg {
+  padding: 11px 5px;
+  border-bottom: 1px solid #ffffff1c;
+  font-size: 13px;
+  gap: 12px;
+}
+.leg span {
+  flex: 1;
+  font-weight: bold;
+  font-size: 15px;
+}
+.leg em {
+  display: block;
+  font: 12px/1.5 Arial;
+  color: #bbd0e1;
+}
+.leg b {
+  display: grid;
+  place-items: center;
+  border: 1px solid #fff8;
+  border-radius: 50%;
+  width: 27px;
+  height: 27px;
+}
+.leg.ski b {
+  color: #52e7ff;
+  border-color: currentColor;
+}
+.leg.lift b {
+  color: #ffd06e;
+  border-color: currentColor;
+}
+.leg.current {
+  background: #174356;
+}
+.tripNote {
+  margin: 9px 0;
+}
+.walk,
+.gap {
+  color: #b9d2e8;
+  font-size: 12px;
+  padding: 7px 0 0 44px;
+}
+.gap {
+  color: #ffb5a9;
+}
+dialog button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+@media (max-width: 720px) {
+  #trip {
+    top: 179px;
+    font-size: 12px;
+  }
+  #list.checklist {
+    max-height: 27dvh;
+  }
+  .legend {
+    gap: 9px;
+  }
+  #steps {
+    max-height: 25dvh;
+  }
+  .tripStats {
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) {
+  #trip {
+    top: 155px;
+  }
+  #list.checklist {
+    max-height: 45dvh;
+  }
+}

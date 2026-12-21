@@ -1,3 +1,4 @@
+import { createTour, trace } from "./tour";
 import { world, obstacle, trunks } from "./collisions.js";
 import { landmarks } from "./landmarks";
 import { advance, createMotion } from "./dynamics";
@@ -21,7 +22,7 @@ import { runs, star, distance, nearest } from "./routes";
 import { moveLifts, lifts, rideRoute } from "./lifts";
 import { corridors, neighborhood, forest, markers, refresh } from "./objects";
 import { planLine, guide, checkpoint } from "./avoidance.js";
-import { arrival, traffic, movePeople, knockDown } from "./traffic";
+import { riderMix, arrival, traffic, movePeople, knockDown } from "./traffic";
 import { flurry } from "./weather";
 import { contactAt, contact, clearLines } from "./contact";
 import { view } from "./skier";
@@ -51,6 +52,7 @@ for (let id of ["audio", "camera", "settings", "full", "reset", "down"])
   icon(id);
 let snow = "natural",
   crowded = true,
+  crowdMode = 0,
   snowing = false,
   cycling = false;
 let r,
@@ -97,8 +99,23 @@ function sync() {
         ? "Hold arrows to carve  ·  Drag to look around"
         : "← →  Carve     ↑  Tuck     ↓  Brake";
 }
+const tour = createTour(dialog, picker, (leg, carry) => {
+  const previousSpeed = speed,
+    rate = timeScale,
+    manual = !auto && !r.line;
+  const continuous = carry && !leg.route.line && !r.line && leg.offset < 12;
+  start(leg.route, true);
+  if (carry) timeScale = rate;
+  if (continuous) {
+    speed = previousSpeed;
+    auto = !manual;
+    sync();
+  }
+});
+const begin = () => tour.active()?.from ?? 0,
+  end = () => tour.active()?.to ?? r.len;
 function seek(a) {
-  d = clamp(a, 0, r.len);
+  d = clamp(a, begin(), end());
   if (r.line) pos = r.at(d);
   else ({ d, pos } = checkpoint(r, d, plan));
   dir = r.dir(d);
@@ -119,7 +136,8 @@ function seek(a) {
   refresh();
   if (!r.line) forest(pos.x, pos.z, r);
 }
-function start(route) {
+function start(route, inTour = false) {
+  if (!inTour) tour.cancel();
   panel.close();
   remove?.();
   r = route;
@@ -132,7 +150,7 @@ function start(route) {
   surfaceFor(r, snow);
   remove = r.line ? null : markers(r);
   plan = r.line ? null : planLine(r);
-  seek(0);
+  seek(begin());
   $("mountain").textContent =
     r.m.toUpperCase() + (r.line ? "" : " MOUNTAIN  ·  BC");
   $("title").textContent = r.name;
@@ -167,7 +185,7 @@ $("audio").onclick = enable;
 $("play").onclick = pause;
 $("manual").onclick = () => mode(false);
 $("auto").onclick = () => mode(true);
-$("reset").onclick = () => start(r);
+$("reset").onclick = () => (tour.active() ? tour.restart() : start(r));
 $("camera").onclick = () => {
   chase = !chase;
   lookX = lookY = 0;
@@ -178,7 +196,8 @@ $("full").onclick = () =>
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen?.();
 if (!document.fullscreenEnabled) $("full").hidden = true;
-$("scrub").oninput = (e) => seek((e.target.value * r.len) / 1000);
+$("scrub").oninput = (e) =>
+  seek(begin() + (e.target.value * (end() - begin())) / 1000);
 addEventListener("keydown", (e) => {
   if (panel.open || e.repeat) return;
   if (e.code === "Space") {
@@ -186,7 +205,7 @@ addEventListener("keydown", (e) => {
     pause();
     return;
   }
-  if (e.code === "KeyR") start(r);
+  if (e.code === "KeyR") $("reset").click();
   if (e.code === "KeyC") $("camera").click();
   if (e.code === "KeyM") enable();
   if (e.code === "KeyA") mode(!auto);
@@ -238,10 +257,26 @@ const label = (r) =>
       : r.approx
         ? "Estimated section"
         : "Mapped line";
-function picker(tab = "all") {
+function picker(tab = "all", multi = false) {
   dialog(
     '<h2>Explore the mountain</h2><input id="find" type="search" placeholder="Search runs and lifts" aria-label="Search runs and lifts"><div class="filters"><select id="zone" aria-label="Mountain"><option value="all">Both mountains</option><option>Whistler</option><option>Blackcomb</option><option value="lift">Lift rides</option></select><select id="level" aria-label="Difficulty"><option value="">All levels</option><option value="1">Green</option><option value="2">Blue</option><option value="3">Black</option><option value="4">Double black</option><option value="5">Parks</option></select></div><p id="count"></p><div id="list"></div>',
   );
+  $("find").insertAdjacentHTML(
+    "beforebegin",
+    '<div class="pickMode"><button id="single">Single run</button><button id="multiple">Plan a route</button></div>',
+  );
+  $(multi ? "multiple" : "single").classList.add("picked");
+  $("single").onclick = () => picker();
+  $("multiple").onclick = () => picker("all", true);
+  if (multi) {
+    $("zone").querySelector('[value="lift"]').remove();
+    $("list").classList.add("checklist");
+    $("list").insertAdjacentHTML(
+      "afterend",
+      '<div id="chosen"></div><div class="tripActions"><button id="clearTrip">Clear</button><button id="buildTrip" class="primary"></button></div>',
+    );
+    tour.setup();
+  }
   $("zone").value = tab;
   function list() {
     let zone = $("zone").value,
@@ -254,7 +289,7 @@ function picker(tab = "all") {
       rideRoute(l, false),
       ...(l.peak ? [rideRoute(l, true)] : []),
     ]);
-    if (!level && (zone === "lift" || zone === "all"))
+    if (!multi && !level && (zone === "lift" || zone === "all"))
       options = [
         ...options.slice(0, 2),
         ...rides.filter((a) => a.line.peak),
@@ -268,7 +303,10 @@ function picker(tab = "all") {
         .includes(q.replace("2", "to")),
     );
     $("count").textContent =
-      options.length + " choices · Select to start automatically";
+      options.length +
+      (multi
+        ? " runs · Select in any order"
+        : " choices · Select to start automatically");
     $("list").replaceChildren();
     for (let a of options) {
       let b = document.createElement("button");
@@ -284,7 +322,11 @@ function picker(tab = "all") {
         (a.line ? "Ride" : label(a)) +
         "</em></span>" +
         distance(a.len);
-      b.onclick = () => start(a);
+      if (multi) {
+        b.dataset.run = runs.indexOf(a);
+        b.setAttribute("aria-pressed", tour.selection.has(a));
+        b.onclick = () => tour.toggle(a);
+      } else b.onclick = () => start(a);
       $("list").append(b);
     }
     $("list").scrollTop = 0;
@@ -328,8 +370,18 @@ function map(c, big = false, index = 0) {
       big ? 2 : 3,
     );
   }
-  stroke(r.p, "#062039", big ? 9 : 12);
-  stroke(r.p, "#53e5ff", big ? 5 : 7);
+  if (tour.active())
+    for (const l of tour.all())
+      stroke(
+        trace(l).map((p) => [p.x, p.z]),
+        l.route.line ? "#ffcf6a" : l.selected ? "#53e5ff" : "#fff",
+        big ? 4 : 5,
+      );
+  const current = tour.active()
+    ? trace(tour.active()).map((p) => [p.x, p.z])
+    : r.p;
+  stroke(current, "#062039", big ? 9 : 12);
+  stroke(current, "#53e5ff", big ? 5 : 7);
   ctx.translate(pos.x, pos.z);
   ctx.rotate(Math.atan2(dir.x, -dir.z));
   ctx.scale(1 / scale, 1 / scale);
@@ -518,11 +570,16 @@ async function footage() {
 
 $("settings").onclick = () => {
   dialog(
-    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option><option>Mountain cycle</option></select></label><label>Other skiers<select id="people"><option>On</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">Natural · terrain and shade</option><option value="ice">Hard ice</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
+    '<h2>Ride settings</h2><label>Light and visibility<select id="weather"><option>Bluebird</option><option>Late afternoon</option><option>Mountain fog</option><option>Snow flurries</option><option>Mountain cycle</option></select></label><label>Other riders<select id="people"><option>Skiers and snowboarders</option><option>Skiers only</option><option>Snowboarders only</option><option>Off</option></select></label><label>Snow surface<select id="snow"><option value="natural">Natural · terrain and shade</option><option value="ice">Hard ice</option><option value="0">Freshly groomed</option><option value="0.5">Mixed snow</option><option value="1">Deep powder</option></select></label><label>Display<select id="display"><option>Desktop</option><option>Mobile · touch controls and lighter graphics</option></select></label><label>Auto pace<select id="pace"><option value=".7">Cruise</option><option value="1">Natural</option><option value="1.4">Fast</option></select></label><label>Playback speed<select id="rate"><option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option></select></label><p>Drag to look around. Double-click to centre. Use C to change cameras, M for audio, Space to pause, R to restart and A to switch modes. In manual mode, steer with ← →, tuck with ↑ and brake with ↓. Switch to Auto to return to the route.</p><button class="primary" id="lift">Ride a lift</button> <button class="primary" id="footage">Run footage</button><p>Trail lines © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap contributors</a> via OpenSkiMap. Mapzen terrain and Natural Resources Canada HRDEM. Modified Copernicus Sentinel data 2025–26. Estimated sections and substitutes are labelled. For simulation only. <a href="/audit.json" target="_blank">Imagery checks</a></p>',
   );
   $("footage").onclick = footage;
-  $("people").selectedIndex = +!crowded;
-  $("people").onchange = (e) => (crowded = !e.target.selectedIndex);
+  $("people").selectedIndex = crowdMode;
+  $("people").onchange = (e) => {
+    crowdMode = e.target.selectedIndex;
+    crowded = crowdMode !== 3;
+    riderMix(crowdMode);
+    reset = true;
+  };
   $("weather").selectedIndex = cycling
     ? 4
     : snowing
@@ -559,6 +616,13 @@ $("settings").onclick = () => {
 };
 function finish() {
   paused = done = true;
+  if (tour.active()) {
+    if (tour.next() && done) {
+      speed = 0;
+      sync();
+    }
+    return;
+  }
   speed = 0;
   sync();
   let choices = r.line
@@ -666,7 +730,9 @@ function step(dt) {
       impact();
       $("notice").textContent =
         (hit?.skier
-          ? "Skier collision"
+          ? hit.skier.board
+            ? "Snowboarder collision"
+            : "Skier collision"
           : hit
             ? hit.kind + " impact"
             : "Wipeout") + " · Getting back up…";
@@ -674,12 +740,12 @@ function step(dt) {
     }
     if (auto || gap(pos.x, pos.z) < 10) safe = Math.max(0, d - 5);
     if (auto) {
-      if (d >= r.len - 0.2) finish();
+      if (d >= end() - 0.2) finish();
       return;
     }
-    if (pos.distanceTo(r.at(r.len)) > 10) return;
+    if (pos.distanceTo(r.at(end())) > 10) return;
   }
-  if (d >= r.len - 0.2 || !auto) finish();
+  if (d >= end() - 0.2 || !auto) finish();
 }
 function animate(now) {
   let dt = clamp((now - last) / 1000, 0.001, 0.09);
@@ -759,7 +825,7 @@ function animate(now) {
     $("drop").textContent = Math.round(
       Math.abs(r.at(0).y - pos.y),
     ).toLocaleString("en-US");
-    $("scrub").value = (d / r.len) * 1000;
+    $("scrub").value = ((d - begin()) / (end() - begin())) * 1000;
     $("detail").textContent =
       (r.star
         ? walk
@@ -777,7 +843,7 @@ function animate(now) {
                   r.d
                 ]) +
       "  ·  " +
-      distance(r.len - d) +
+      distance(Math.max(0, end() - d)) +
       " remaining";
     map($("mini"));
   }

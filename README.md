@@ -4,6 +4,14 @@
 
 A browser-based WebGL 2 simulator for two mountains in British Columbia. The app starts in Auto on Peak to Creek Lower. Open the trail name to select another run, the Mountain Star approach or a lift. Select the speaker to start audio. Click the circular map for seasonal satellite views.
 
+## Plan a route
+
+Open the trail name, choose **Plan a route**, and select runs in any order. Search and filter across both mountains. Choose **Map route** for a numbered satellite preview with connectors, lift rides and any gaps. Try Peak to Creek Lower and Upper in reverse order. **Ski route** starts at the upper section and continues downhill. Open the itinerary during playback to skip a leg, edit the selection or end the trip.
+
+The planner uses directed trail sections, close junctions, terrain heights and lift terminals. Peak 2 Peak works in both directions. It combines overlapping sections of the same run, favors downhill links and penalizes repeated connections. It optimizes the initial order for up to 11 distinct descents and uses cheapest insertion for larger selections. It then recalculates connections with a penalty for travel over already used sections. The final route can still repeat terrain. Short walks and joins are instantaneous. A disconnected start requires a separate move or skip. These inferred connections are for simulation only and do not account for trail closures or current conditions.
+
+**Ride settings → Other riders** switches between mixed traffic, skiers, snowboarders and an empty slope. Close riders have articulated limbs, helmets, goggles, gear and separate skiing and snowboarding motions. Distant riders use simpler models to preserve frame rate.
+
 ## Snow, movement and weather
 
 Try **Ride settings → Snow surface → Hard ice**, then repeat the same descent in **Deep powder**. Ice reduces braking and edge hold. In Natural mode, the same patch pattern controls highlights and traction. Ski loading changes flex, lean and the grooves in the snow. Convex rolls can briefly lift the skis, and landings compress the legs. The snow deformation is local to the rendering mesh. Ski physics uses the underlying terrain and surface type.

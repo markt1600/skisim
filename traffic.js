@@ -1,6 +1,17 @@
+import { closeRider, resetClose, closePose } from "./riders";
 import { contactTime, obstacle } from "./collisions.js";
 import * as T from "three";
-import { V, H, clamp, mix, scene, snowRelief, mobile } from "./mountain";
+import {
+  V,
+  H,
+  clamp,
+  mix,
+  scene,
+  canvas,
+  uniforms,
+  snowRelief,
+  mobile,
+} from "./mountain";
 import { batch, box } from "./objects";
 import { passing } from "./sound";
 
@@ -87,10 +98,25 @@ const colors = [
   0xe83414, 0x098c9b, 0xf0b023, 0x265290, 0x812145, 0xe46d11, 0x313c48,
   0x8dbe35,
 ].map((c) => new T.Color(c));
+const shadow = canvas(128, 256);
+shadow.filter = "blur(5px)";
+shadow.fillStyle = "white";
+function silhouette(x, z, w, h, a = 0) {
+  shadow.beginPath();
+  shadow.ellipse(x, z, w, h, a, 0, Math.PI * 2);
+  shadow.fill();
+}
+silhouette(64, 57, 17, 19);
+silhouette(64, 109, 30, 50);
+for (const side of [-1, 1]) {
+  silhouette(64 + side * 34, 107, 9, 40, -side * 0.27);
+  silhouette(64 + side * 15, 176, 13, 55, -side * 0.07);
+}
 const shade = new T.InstancedMesh(
-  new T.PlaneGeometry(0.62, 2.35).rotateX(-Math.PI / 2),
+  new T.PlaneGeometry(1.49, 2.41).rotateX(-Math.PI / 2),
   new T.MeshBasicMaterial({
     color: 0x244263,
+    map: new T.CanvasTexture(shadow.canvas),
     transparent: true,
     opacity: 0.36,
     depthWrite: false,
@@ -108,6 +134,12 @@ function put(mesh, q, yaw, pitch, angle, size, compression = 1) {
   dummy.updateMatrix();
   mesh.setMatrixAt(mesh.count++, dummy.matrix);
 }
+let mixMode = 0;
+export function riderMix(value) {
+  mixMode = value;
+  for (const person of people)
+    person.board = value === 2 || (!value && person.variant % 3 === 1);
+}
 export function arrival(r) {
   people = [];
 
@@ -119,7 +151,9 @@ export function arrival(r) {
     let i = people.length;
     people.push({
       travel: s,
-      board: i % 5 === 3,
+      variant: i,
+      stance: i % 2 ? 1 : -1,
+      board: mixMode === 2 || (!mixMode && i % 3 === 1),
       avoid: 0,
       grace: 0,
       drift: V(),
@@ -171,7 +205,7 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
       continue;
     }
     const width = r.width(u),
-      a = u * skier.turn + skier.phase;
+      a = u * skier.turn * (skier.board ? 0.82 : 1) + skier.phase;
     const v = r.dir(u),
       q = r.at(u);
     let dodge = 0;
@@ -188,7 +222,11 @@ export function movePeople(r, from, to, d, dt, enabled, speed, canHit = true) {
       skier.avoid +
       skier.side *
         (Math.min(width * 0.55, 6.5) +
-          Math.sin(a) * Math.min(2.45, width * 0.16));
+          Math.sin(a) *
+            Math.min(
+              skier.board ? 3.1 : 2.45,
+              width * (skier.board ? 0.205 : 0.16),
+            ));
     q.x -= v.z * offset;
     q.z += v.x * offset;
     const continuous = prev && u - first >= last;
@@ -247,10 +285,15 @@ export function knockDown(hit) {
   s.slide.z += s.v.x * s.side * 1.35;
 }
 export function traffic(r, pos, d, enabled) {
+  resetClose();
+  shade.material.opacity = 0.39 - 0.31 * uniforms.storm.value;
   decks.count = riders.count = base.count = tops.count = shade.count = 0;
   if (!enabled || r.line) return;
   const first = r.star ? r.merge : 0;
-  for (const skier of people) {
+  const visible = people
+    .filter((p) => p.q)
+    .sort((a, b) => a.q.distanceToSquared(pos) - b.q.distanceToSquared(pos));
+  for (const skier of visible) {
     const { u, v, a, q } = skier;
     if (!q) continue;
     const distance = Math.hypot(q.x - pos.x, q.z - pos.z);
@@ -265,34 +308,39 @@ export function traffic(r, pos, d, enabled) {
     const roll = skier.side * fall * 1.49;
     const feet = q.clone();
     feet.y += 0.14 * fall;
-    const bend =
-      1 -
-      (1 - fall) *
-        (0.19 * Math.abs(lean) +
-          0.033 * (1 + Math.sin(a * 2)) +
-          (skier.board ? 0.045 : 0));
-    put(
-      skier.board ? decks : base,
-      feet,
-      yaw,
-      pitch,
-      roll - lean * (skier.board ? 0.72 : 0.14) * (1 - fall),
-      size,
-      bend,
-    );
-    let hip = V(0, 0.8 * size * bend, 0.04)
-      .applyQuaternion(dummy.quaternion)
-      .add(feet);
-    const coat = skier.board ? riders : tops;
-    coat.setColorAt(coat.count, skier.color);
-    put(
-      coat,
-      hip,
-      yaw + lean * 0.32 - (skier.board ? 1.06 : 0),
-      pitch * (0.3 + 0.7 * fall),
-      roll - lean * (1 - fall),
-      size,
-    );
+    if (
+      distance > (mobile ? 23 : 44) ||
+      !closeRider(skier, feet, yaw, pitch, lean, size, fall)
+    ) {
+      const bend =
+        1 -
+        (1 - fall) *
+          (0.19 * Math.abs(lean) +
+            0.033 * (1 + Math.sin(a * 2)) +
+            (skier.board ? 0.045 : 0));
+      put(
+        skier.board ? decks : base,
+        feet,
+        yaw,
+        pitch,
+        roll - lean * (skier.board ? 0.72 : 0.14) * (1 - fall),
+        size,
+        bend,
+      );
+      let hip = V(0, 0.8 * size * bend, 0.04)
+        .applyQuaternion(dummy.quaternion)
+        .add(feet);
+      const coat = skier.board ? riders : tops;
+      coat.setColorAt(coat.count, skier.color);
+      put(
+        coat,
+        hip,
+        yaw + lean * 0.32 - (skier.board ? 1.06 : 0),
+        pitch * (0.3 + 0.7 * fall),
+        roll - lean * (1 - fall),
+        size,
+      );
+    }
     let mid = V(q.x + 0.81, q.y, q.z - 0.66);
     mid.y =
       H(mid.x, mid.z) + 0.046 + (distance < 30 ? snowRelief(mid.x, mid.z) : 0);

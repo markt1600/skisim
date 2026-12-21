@@ -167,7 +167,7 @@ export function H(x, z) {
     clamp(centre - ground, -4, 4) * 0.89 * blend * blend * (3 - 2 * blend)
   );
 }
-function bareEarth(x, z) {
+export function bareEarth(x, z) {
   let r = Math.max(Math.abs(x), Math.abs(z));
   if (r > 8000) return sample(far, 1001, x, z, 60);
   let y = sample(near, 1601, x, z, 10) + lidar(x, z, "heights");
