@@ -1,6 +1,6 @@
 import { world } from "./collisions.js";
 import * as T from "three";
-import { H, scene, V, clamp, roofs } from "./mountain";
+import { H, scene, V, clamp, roofs, cliff } from "./mountain";
 import { box, bake } from "./objects";
 const rand = T.MathUtils.seededRandom;
 function post(group, p, v, width, color) {
@@ -74,41 +74,62 @@ function rail(g, r, start, end, side, count) {
 }
 function boulder(g, p, size) {
   world.add("Rock", [p.clone()], size * 0.86);
-  const stone = new T.DodecahedronGeometry(size, size < 1.5 ? 3 : 1);
+  // Fractured outcrops and snow share one surface. Shape the same vertex
+  // identically on adjoining triangles so the silhouette stays watertight.
+  const raw = new T.DodecahedronGeometry(1, size > 1.5 ? 4 : 2);
+  // Share normals across UV seams so snow follows ledges across faces.
+  raw.deleteAttribute("uv");
+  raw.deleteAttribute("normal");
+  const stone = mergeVertices(raw);
   const xyz = stone.attributes.position;
   for (let i = 0; i < xyz.count; i++) {
-    let x = xyz.getX(i),
+    const x = xyz.getX(i),
       y = xyz.getY(i),
       z = xyz.getZ(i);
-    const k = 1 + Math.sin(x * 13 + y * 4) * 0.09 + Math.sin(z * 6) * 0.14;
-    xyz.setXYZ(i, x * k, y * 0.75 * k, z * 0.87 * k);
-  }
-  stone.computeVertexNormals();
-  const rock = new T.Mesh(
-    stone,
-    new T.MeshStandardMaterial({ color: 0x534d46 }),
-  );
-  rock.position.copy(p);
-  g.add(rock);
-  const ice = new T.Mesh(
-    new T.SphereGeometry(size, 18, 12),
-    new T.MeshStandardMaterial({ color: 0xe1ecfc }),
-  );
-  const pos = ice.geometry.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      y = pos.getY(i),
-      z = pos.getZ(i);
-    pos.setY(
+    const breakage =
+      0.095 * Math.sin(6 * x + 2 * z + p.x) +
+      0.064 * Math.sin(8 * z - 4 * y + p.z);
+    const ledge = 0.074 * Math.sin(10 * y + 2 * x - z + p.x);
+    const k = 1 + breakage + ledge;
+    xyz.setXYZ(
       i,
-      y + 0.052 * size * Math.sin((x * 2.7) / size + (z * 4.1) / size + p.x),
+      (x * k + y * 0.14) * size,
+      (y * (0.83 + breakage) + 0.13 * x - 0.08 * z) * size,
+      z * k * 0.88 * size,
     );
   }
-  ice.position.copy(p);
-  ice.position.y += size * 0.35;
-  ice.scale.set(1.07, 0.552, 0.938);
-  g.add(ice);
+  stone.computeVertexNormals();
+  const rock = new T.Mesh(stone, rockFinish);
+  rock.position.copy(p);
+  g.add(rock);
 }
+const rockFinish = new T.MeshStandardMaterial({ roughness: 0.94 });
+rockFinish.onBeforeCompile = (shader) => {
+  shader.uniforms.faceTex = { value: cliff };
+  shader.vertexShader =
+    "varying vec3 outcrop,facet;\n" +
+    shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n outcrop=position;facet=normal;",
+    );
+  shader.fragmentShader =
+    "uniform sampler2D faceTex;varying vec3 outcrop,facet;\n" +
+    shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      `
+    vec3 weights=pow(abs(facet),vec3(4.));
+    weights/=max(.001,dot(weights,vec3(1.)));
+    vec3 q=outcrop/vec3(7.,5.,7.);
+    vec3 mineral=texture2D(faceTex,q.zy).rgb*weights.x+
+      texture2D(faceTex,q.xz).rgb*weights.y+texture2D(faceTex,q.xy).rgb*weights.z;
+    float cracks=dot(mineral,vec3(.3,.57,.13));
+    float frost=smoothstep(.36,.68,normalize(facet).y+clamp((cracks-.19)*1.65,-.29,.29));
+    vec3 granite=mineral*vec3(.43,.49,.56)+vec3(.016,.022,.031);
+    vec3 snow=vec3(.68,.78,.92)*(.86+.14*facet.y+.12*cracks);
+    diffuseColor.rgb=mix(granite,snow,frost);
+  `,
+    );
+};
 // Short play-area approaches are inferred. Put the structures beside
 // the line so an estimated location cannot obstruct the auto guide.
 function playArea(r, castle) {
@@ -480,17 +501,24 @@ export function landmarks(routes, star) {
     boulder(g, p, 1.25 + rand() * 4.4);
   }
   // Merge by colour once to avoid hundreds of draw calls per frame.
-  let geos = [];
+  let geos = [],
+    outcrops = [];
   g.updateMatrixWorld();
   for (let child of g.children) {
     let geo = child.geometry.clone().applyMatrix4(child.matrixWorld);
     if (geo.index) geo = geo.toNonIndexed();
+    if (child.material === rockFinish) {
+      outcrops.push(geo);
+      continue;
+    }
     const color = new Float32Array(geo.attributes.position.count * 3);
     for (let j = 0; j < color.length; j += 3)
       child.material.color.toArray(color, j);
     geo.setAttribute("color", new T.BufferAttribute(color, 3));
     geos.push(geo);
   }
+  if (outcrops.length)
+    scene.add(new T.Mesh(mergeGeometries(outcrops), rockFinish));
   const finish = new T.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.97,
@@ -519,4 +547,7 @@ export function landmarks(routes, star) {
   };
   scene.add(new T.Mesh(mergeGeometries(geos), finish));
 }
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import {
+  mergeGeometries,
+  mergeVertices,
+} from "three/addons/utils/BufferGeometryUtils.js";

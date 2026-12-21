@@ -226,7 +226,52 @@ export const cliff = await loader.loadAsync("/cliff.jpg");
 cliff.wrapS = cliff.wrapT = T.RepeatWrapping;
 cliff.colorSpace = T.SRGBColorSpace;
 cliff.anisotropy = 4;
+// Shade the 60 m regional DEM once. The distant mesh has 200 m triangles,
+// so deriving its lighting from triangle normals alone erases narrow gullies.
+function ridgeMap() {
+  const n = 1001,
+    rgba = new Uint8Array(n * n * 4);
+  // Offsets towards the directional light, in cells. Heights are decimetres.
+  const rays = [1, 2, 3, 5, 8, 12, 18, 26].map((x) => [
+    Math.round((x * 0.67) / 0.82) * n - x,
+    (600 * x * 0.67) / 0.82,
+  ]);
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      const i = z * n + x,
+        j = 4 * i,
+        h = far[i];
+      const left = far[i - (x > 0 ? 1 : 0)],
+        right = far[i + (x < n - 1 ? 1 : 0)];
+      const back = far[i - (z > 0 ? n : 0)],
+        front = far[i + (z < n - 1 ? n : 0)];
+      const dx = (right - left) / 1200,
+        dz = (front - back) / 1200;
+      const up = 1 / Math.sqrt(1 + dx * dx + dz * dz);
+      let shade = 0;
+      if (x >= 26 && z < n - 22)
+        for (let k = 0; k < rays.length; k++) {
+          const ray = rays[k];
+          shade = Math.max(
+            shade,
+            (far[i + ray[0]] - h - ray[1]) / (110 + ray[1] * 0.08),
+          );
+        }
+      rgba[j] = 255 * clamp(((0.67 + 0.82 * dx - 0.67 * dz) * up) / 1.254);
+      rgba[j + 1] =
+        255 * clamp(0.5 + (4 * h - left - right - back - front) / 950);
+      rgba[j + 2] = 255 * clamp((1 - up) * 3);
+      rgba[j + 3] = 255 * clamp(shade);
+    }
+  const tex = new T.DataTexture(rgba, n, n);
+  tex.magFilter = T.LinearFilter;
+  tex.minFilter = T.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.needsUpdate = true;
+  return tex;
+}
 export const uniforms = {
+  ridges: { value: ridgeMap() },
   bedrock: { value: cliff },
   obstacles: { value: obstacleMap },
   useRays: { value: 1 },
@@ -305,7 +350,7 @@ const header = `
 varying vec3 piste;
 uniform float snowType,textureRelief,naturalCover,frozen;
 uniform sampler2D powder,tracked,drifts;
-uniform sampler2D bedrock;
+uniform sampler2D bedrock,ridges;
 uniform sampler2D relief,access,tracks,grain,winter,trails,shade;
 uniform vec2 origin,skier,wakeOrigin;
 uniform vec4 pose;
@@ -377,12 +422,23 @@ const land = material(`
  float trail=mix(120.,texture2D(trails,vec2(uv.x,1.-uv.y)).r*255.,local);
  vec3 info=texture2D(relief,vec2(uv.x,1.-uv.y)).rgb;
  float snow=1.-info.b;
+ vec4 ridge=texture2D(ridges,p/60060.+.5);
+ float remote=smoothstep(540.,3400.,r);
+ float regional=remote*(1.-local*.74);
+ vec3 winterPixel=texture2D(winter,vec2(uv.x,1.-uv.y)).rgb;
+ float reflectance=dot(winterPixel,vec3(.25,.57,.18));
+ float clearing=smoothstep(.19,.8,reflectance);
+ float mapped=local*smoothstep(380.,1250.,r);
  vec2 localUV=(p-vec2(150.,-3250.))*vec2(3.,-3.)/1024.+.5;
  vec2 road=texture2D(access,localUV).rg*step(max(abs(localUV.x-.5),abs(localUV.y-.5)),.499);
  float woods=mix(1.-smoothstep(1450.,1830.,h+f*260.),1.-smoothstep(.03,.96,snow),local);
- woods*=smoothstep(10.,25.,trail)*smoothstep(50.,300.,r);
+ woods=mix(woods,1.-clearing,.32*mapped);
+ // Near the skier the route must be clear. Across the valley use the
+ // observed opening rather than stamping every centreline at one width.
+ woods*=mix(smoothstep(10.,25.,trail),1.,smoothstep(320.,1050.,r))*smoothstep(50.,300.,r);
  float light=clamp(dot(normal,sun)*.86+.13+(f-.5)*.12,0.,1.);
  light=mix(light,info.g,local*.71);
+ light=mix(light,clamp(ridge.r*1.28-.13+.38*(ridge.g-.5),0.,1.),regional*.87);
  float grit=fb(p*.16+f*4.);
  vec3 c=mix(vec3(.51,.65,.84),vec3(1.045,1.034,1.0),sqrt(light));
  c*=1.-vec3(.43,.32,.19)*info.r*local;
@@ -425,6 +481,17 @@ const land = material(`
  vec2 lane=vec2(piste.x+.31*sin(piste.y*.21+f),piste.y);
  float rake=texture2D(tracked,lane/vec2(4.2,21.)).g-.58;
  float stria=texture2D(powder,lane/vec2(.94,12.)).r-.57;
+ // Shallow pairs of edge cuts, with a sunward berm and shaded trough.
+ // Integrate across the pixel footprint to fade subpixel edges in motion.
+ float trackX=piste.x+1.63*sin(.154*piste.y+.8)+.61*sin(.259*piste.y);
+ float across=fract(trackX/6.87+.5)*6.87-3.435;
+ float edge=abs(across)-.184;
+ float footprint=max(.012,fwidth(trackX));
+ float sigma=.024+.44*footprint;
+ float cutShape=exp(-edge*edge/(sigma*sigma));
+ float lip=exp(-pow(abs((edge-.055)/(sigma*1.32)),2.));
+ float trackWeight=(.024/sigma)*(1.-smoothstep(.04,.16,footprint))*groom*(.42+.58*churn);
+ c+=trackWeight*(vec3(.138,.137,.119)*lip-vec3(.202,.162,.105)*cutShape);
  c+=groom*(marks*.55+rake*.16+stria*.29)+worn*.135*nearSnow*(1.-depth*.9);
  // Directional wind crust, fine-grained glints and blue ambient light
  // in the compressed, shaded side of the grooves.
@@ -455,6 +522,11 @@ const land = material(`
  vec3 forestColor=vec3(.035,.07,.082)+(.057*light+.034*grit+.064*f+.13*pow(crowns,3.)+.064*facets);
  c=mix(c,forestColor,woods*.99);
  c=mix(c,vec3(.34,.326,.315)+grit*.15+grainy*.089,smoothstep(.38,.69,road.r));
+ // Preserve the mapped forest openings and shaded faces without tinting
+ // the foreground snow with the satellite capture's blue cast.
+ c*=1.+mapped*.26*(reflectance-.12-.64*snow);
+ c*=1.+regional*(.36*(ridge.g-.5)-.16*ridge.b);
+ c*=mix(vec3(1.),vec3(.52,.641,.79),ridge.a*remote*(1.-storm)*(1.-local*.72));
  float sunPatch=fb((p+vec2(clock*1.7,0.))*.0027);
  float shadeLevel=smoothstep(.395,.62,sunPatch);
  c*=mix(vec3(.66,.735,.847),vec3(1.035,1.012,.989),shadeLevel);
@@ -512,16 +584,17 @@ const land = material(`
    c*=1.-.22*exp(-dot(boot,boot)*3.);
    c*=1.-vec3(.42,.33,.19)*person*(1.-storm*.85)*(1.-info.r);
  }
- float ridge=cos(trail*51.)*.024*(1.-smoothstep(2.,10.,r))*(1.-smoothstep(10.,17.,trail));
  c+=(grainy-.5)*.056+(detail-.5)*.042+(f-.5)*.038;
  c+=.24*smoothstep(.93,1.,grainy)*exp(-.15*r);
  c=mix(c,c*vec3(1.13,.91,.79),warm);
  c=mix(c,c*vec3(.83,.88,.94)+vec3(.022,.018,.012),storm*.86);
- float fog=1.-exp(-r*(.000052+storm*.0045));
+ // Lower sight lines pass through denser air than sunlit summits.
+ float air=mix(.000079,.000034,smoothstep(600.,2050.,(h+cameraPosition.y)*.5));
+ float fog=1.-exp(-r*(air+storm*.0045));
  // Broken cloud banks occupy valleys below the ridge line.
  float cloudElev=1250.+240.*(fb(p*.00073)-.5);
  float bank=exp(-pow(abs(h-cloudElev)/270.,2.))*smoothstep(2100.,6000.,r);
- float veil=bank*(.29+.55*fb(p*.0019+clock*.002));
+ float veil=bank*(.09+.35*fb(p*.0019+clock*.002));
  c=mix(c,vec3(.855,.88,.92),veil);
  // A continuous highlight shoulder retains detail on sunlit snow.
  c-=max(c-.823,vec3(0.))*.23;
