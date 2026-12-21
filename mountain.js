@@ -135,7 +135,12 @@ export function H(x, z) {
     // west shoulder across the piste and misses the east snow bank.
     const [x0, z0] = route.p[0];
     if (Math.abs(x - x0) > 44 || z > z0 + 16 || z < z0 - 155) return ground;
-  } else if (route?.style?.type !== "traverse") return ground;
+  } else if (
+    route?.style?.type !== "traverse" &&
+    route?.shape !== "bench" &&
+    route?.shape !== "narrow"
+  )
+    return ground;
   const point = route.surface(x, z, true);
   if (!point) return ground;
   const [side, d, width, vx, vz] = point;
@@ -637,8 +642,20 @@ export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
     const pile = Math.pow(0.5 + 0.5 * ridges, 2.5) - 0.22;
     berm +=
       edge *
+      (route.sectionAt?.(v, 1) ?? 1) *
       uniforms.textureRelief.value *
       (pile * 0.48 + 0.064 * Math.sin(phase * 0.82));
+    const flank = route.sectionAt?.(v, 0) ?? 0;
+    if (flank && !route.style?.bank) {
+      // Lateral terrain samples give the uphill side. Feather the raised snow
+      // outside the corridor rather than introducing a ridge under the skis.
+      const edge = Math.sign(flank) * u - w;
+      berm +=
+        Math.abs(flank) *
+        clamp((edge + 1.2) / 3.6) *
+        clamp((9 - edge) / 5) *
+        (0.81 + 0.14 * Math.sin(v * 0.17));
+    }
     if (route.style?.bank) {
       const side = u * route.style.bank - w * 0.8;
       berm +=

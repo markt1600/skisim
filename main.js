@@ -365,9 +365,9 @@ $("map").onclick = () => {
 };
 async function footage() {
   dialog("<h2>Run footage</h2><p>Loading the local index…</p>");
-  const [data, review, vision] = await Promise.all(
-    ["/footage.json", "/review.json", "/vision.json"].map(async (src) =>
-      (await fetch(src)).json(),
+  const [data, review, vision, corridors] = await Promise.all(
+    ["/footage.json", "/review.json", "/vision.json", "/corridors.json"].map(
+      async (src) => (await fetch(src)).json(),
     ),
   );
   if (
@@ -399,6 +399,31 @@ async function footage() {
       const h = document.createElement("h3");
       h.textContent = item.name + " · " + item.mountain;
       list.append(h);
+      const info = corridors[item.mountain + "/" + item.name];
+      if (info) {
+        const note = document.createElement("p");
+        const [min, , max] = info.width;
+        const [median, steep] = info.pitch;
+        const line = runs.find(
+          (q) => q.m === item.mountain && q.name === item.name,
+        );
+        note.textContent =
+          [
+            info.evidence,
+            line?.near
+              ? "Nearby substitute"
+              : line?.approx
+                ? "Estimated line"
+                : "Mapped line",
+            "Modelled width " + min + "–" + max + " m",
+            "Median pitch " + median + "° (95th percentile " + steep + "°)",
+          ].join(" · ") +
+          ". " +
+          (info.observation
+            ? "Sample views — " + info.observation + "."
+            : "No matching recording found. Width and pitch are terrain estimates.");
+        list.append(note);
+      }
       function link(url, label) {
         const a = document.createElement("a");
         a.href = url;
@@ -412,6 +437,19 @@ async function footage() {
           "https://www.youtube.com/watch?v=" + clip.id,
           clip.match + " · " + clip.by + " — " + clip.title,
         );
+        const views = info?.refs
+          .filter((a) => a[0] === clip.id)
+          .flatMap((a) => a.slice(1));
+        if (views)
+          for (const s of new Set(views)) {
+            link(
+              "https://www.youtube.com/watch?v=" + clip.id + "&t=" + s + "s",
+              "Terrain view · " +
+                Math.floor(s / 60) +
+                ":" +
+                String(s % 60).padStart(2, "0"),
+            );
+          }
         const analysis = vision[clip.id];
         if (analysis) {
           const row = document.createElement("div");

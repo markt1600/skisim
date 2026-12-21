@@ -28,6 +28,48 @@ for (const v of Object.values(vision)) {
   assert(v.frames > 0 && v.usable <= v.frames);
   for (const t of Object.values(v.cues)) assert(t >= 0 && t <= v.seconds);
 }
+const records = JSON.parse(readFileSync("public/corridors.json", "utf8"));
+const trails = JSON.parse(readFileSync("public/runs.json", "utf8"));
+assert.equal(Object.keys(records).length, 297);
+for (const [i, r] of trails.entries()) {
+  const item = records[r.m + "/" + r.name];
+  const clips = recordings[i];
+  assert(item && clips.name === r.name && clips.mountain === r.m);
+  assert.equal(
+    item.evidence === "Terrain only",
+    clips.clips.length === 0,
+    r.name,
+  );
+  assert.equal(item.refs.length > 0, !!item.observation);
+  for (const [id, ...times] of item.refs) {
+    assert(clips.clips.some((c) => c.id === id));
+    for (const t of times)
+      assert(t >= 0 && t <= vision[id].seconds, r.name + " " + id);
+  }
+  assert(
+    r.w.every((w) => w >= 2 && w <= 27),
+    r.name,
+  );
+  assert(
+    r.section.length === r.w.length * 2 && r.section.every(Number.isFinite),
+    r.name,
+  );
+  assert(item.pitch[1] >= item.pitch[0] && item.pitch[1] < 75, r.name);
+  const length = r.p
+    .slice(1)
+    .reduce((s, [x, z], i) => s + Math.hypot(x - r.p[i][0], z - r.p[i][1]), 0);
+  assert.equal(r.w.length, 1 + Math.ceil(length / 10), r.name);
+}
+for (const [a, b] of [
+  ["Dave Murray Downhill Upper", "Dave Murray Downhill Lower"],
+  ["Greenline Mid", "Greenline Lower"],
+  ["Cruiser Upper", "Cruiser Lower"],
+  ["Franz's Upper", "Franz's Mid"],
+  ["Franz's Mid", "Franz's Lower"],
+]) {
+  const path = (name) => trails.find((r) => r.name === name).p;
+  assert.deepEqual(path(a).at(-1), path(b)[0]);
+}
 const server = await createServer({
   server: { host: "127.0.0.1", port: 5199 },
 });
@@ -212,6 +254,12 @@ try {
   await p.click("#footage");
   await p.fill("#find", "Mountain Star");
   await p.waitForSelector('#footList a[href*="G3DauznGXa4"]');
+  await p.fill("#find", "The Saddle");
+  await p.waitForSelector("#footList p");
+  assert.match(
+    await p.locator("#footList p").first().innerText(),
+    /Modelled width 12/,
+  );
   await p.fill("#find", "Sunset Boulevard");
   assert((await p.locator("#footList .sample a").count()) >= 6);
   await p.fill("#find", "Crabapple Lower");

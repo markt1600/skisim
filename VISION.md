@@ -1,14 +1,14 @@
 # Full-frame footage analysis
 
-The [recording index](public/vision.json) covers all 606 distinct YouTube IDs in [the run catalogue](public/footage.json). Local video streams total 240,299 seconds, about 66 h 45 min. The analysis processed 9,939,701 decoded frames. Images, videos, model weights and per-frame arrays stay out of the site and Git repository.
+The [recording index](public/vision.json) covers all 617 distinct YouTube IDs in [the run catalogue](public/footage.json). Local video streams total 245,664 seconds, about 68.2 hours. The analysis processed 10,176,824 decoded frames. Images, videos, model weights and per-frame arrays stay out of the site and Git repository.
 
 ## What the numbers mean
 
 Each video was decoded at its original frame cadence, resized to 224 × 128 RGB and classified with [NVIDIA SegFormer B0 trained on ADE20K](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512). The analysis compared decoded frame counts with available container counts and presentation timestamps, and checked clip lengths. Streams with read or decode failures were retried. The JSON seconds field gives the time of the last frame relative to the first. Container duration also includes the final frame interval.
 
-The model estimates image area occupied by trees, sky, buildings, mountains, exposed rock, people and fences. Separate measurements cover lower-centre snow-like pixels, brightness, fine contrast and inter-frame change. Every frame was processed. The usable count of 6,554,930 is a second-stage filter for frames with motion, a snow-like foreground and limited obstruction from people or buildings.
+The model estimates image area occupied by trees, sky, buildings, mountains, exposed rock, people and fences. Separate measurements cover lower-centre snow-like pixels, brightness, fine contrast and inter-frame change. Every frame was processed. The usable count of 6,708,766 is a second-stage filter for frames with motion, a snow-like foreground and limited obstruction from people or buildings.
 
-The simulator links to 2,290 automatically selected feature candidates in 601 recordings. Four-second windows are ranked by average class area with a foreground check. A label can be wrong, especially for lift equipment, distant buildings, snow-covered cliffs and title cards. Five recordings had no qualifying cue. Earlier [preview checks](SAMPLES.md) remain separate. This is automated visual analysis with selected visual checks. It does not imply manual viewing of every frame or geographic registration of every scene.
+The simulator links to 2,334 automatically selected feature candidates in 612 recordings. Four-second windows are ranked by average class area with a foreground check. A label can be wrong, especially for lift equipment, distant buildings, snow-covered cliffs and title cards. Five recordings had no qualifying cue. Earlier [preview checks](SAMPLES.md) remain separate. This is automated visual analysis with selected visual checks. It does not imply manual viewing of every frame or geographic registration of every scene.
 
 ## Changes to the simulation
 
@@ -30,3 +30,9 @@ npm test
 ```
 
 The first command resumes from completed arrays. The second refuses to publish an incomplete index. Different decoder scaling, source encodings and GPU versions can slightly alter scores near thresholds. The production pass used both PyAV and FFmpeg decoding workers. The supplied script uses the FFmpeg path with strict decoding.
+
+## Route-level review
+
+The second pass added eleven recordings. The original analysis and the new recordings cover 617 videos in total. For the [route comparisons](CORRIDORS.md), samples were visually reviewed alongside per-frame scene data. The review uses 213 routes with a named candidate, 54 with only a parent-run reference and 30 without a matching clip. These counts include Mountain Star and the combined Peak to Creek route. Names, chapter labels and visibility vary. Even a named clip may not show the exact section. Additional searches were limited by public metadata rate limits. The video analysis does not reconstruct camera trajectories or measure slope angle.
+
+Examples include [So Sweet](https://www.youtube.com/watch?v=aluxOidxe5M&t=390s), [Strawline](https://www.youtube.com/watch?v=awppLpqq2Vg&t=327s) and [Stephan's Chute](https://www.youtube.com/watch?v=UE7pCi2Ifpc&t=211s), which is also spelled Stefan's Chute in recordings. The corresponding widths and rock bands are modelling estimates. Open Ride settings → Run footage to check the sampled views.

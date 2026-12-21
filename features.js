@@ -99,7 +99,66 @@ function outcrop(group, r, side, from, to, scale, setback) {
   };
   group.add(new T.Mesh(geo, mat));
 }
+// Signed side, start and end metres, relief and setback. These short
+// exposures follow the video checks in CORRIDORS.md. The DEM provides
+// the cross-slope but does not resolve the breaks in the rock.
+const ledges = new Map([
+  [
+    "Stephan's Chute",
+    [
+      [-1, 43, 101, 5.1, 2.3],
+      [-1, 103, 160, 7.4, 2.1],
+      [1, 76, 129, 7.2, 2.4],
+      [1, 131, 171, 6.2, 3.9],
+    ],
+  ],
+  [
+    "Rock Alley",
+    [
+      [1, 13, 85, 5.3, 2.8],
+      [1, 109, 168, 4.3, 3.5],
+      [1, 212, 289, 4.6, 3.1],
+    ],
+  ],
+  [
+    "Blow Hole",
+    [
+      [1, 82, 136, 6.6, 1.95],
+      [1, 141, 166, 3.5, 2.8],
+    ],
+  ],
+  [
+    "The Cirque",
+    [
+      [-1, 58, 115, 5.9, 2.6],
+      [1, 92, 168, 4.5, 4.2],
+    ],
+  ],
+  [
+    "Monday's",
+    [
+      [1, 75, 133, 7.4, 2.5],
+      [-1, 102, 162, 4.5, 3.6],
+    ],
+  ],
+  [
+    "Saudan Couloir",
+    [
+      [-1, 37, 112, 5.3, 3.1],
+      [-1, 134, 203, 4.8, 4.4],
+    ],
+  ],
+  [
+    "Harmony Horseshoes",
+    [
+      [1, 5, 54, 5.9, 2.8],
+      [1, 73, 103, 4.3, 4.4],
+    ],
+  ],
+]);
 export function features(group, r) {
+  const faces = ledges.get(r.name);
+  if (faces) for (const args of faces) outcrop(group, r, ...args);
   // Andy M, whV06wp6D34 at 1:46–2:06. Offset shoulders frame the roll,
   // then give way to an open pitch. Positions and heights are estimated.
   if (r.style?.type === "saddle") {
@@ -128,19 +187,31 @@ export function features(group, r) {
         w = r.width(d) + 5;
       const sample = (t) => H(p.x - side * v.z * t, p.z + side * v.x * t);
       const rise = sample(w + 16) - sample(w);
+      // In rocky passages a lower exposed ledge can frame the run even
+      // when the bank does not reach the usual high cliff threshold.
+      const confined = (r.shape === "chute" || r.shape === "rock") && w < 13;
       const active =
         d < r.len &&
+        !faces?.some(([s, a, b]) => s === side && d > a - 10 && d < b + 10) &&
         (r.style.type !== "saddle" || d > 150) &&
         p.y > 1550 &&
-        rise > 9.6 &&
+        rise > (confined ? 6.9 : 9.6) &&
         (!previous || v.dot(previous) > 0.95);
       if (active) {
         start ??= d;
         peak = Math.max(peak, rise);
       }
       if (start !== null && (!active || d - start >= 80)) {
-        if (d - start >= 24)
-          outcrop(group, r, side, start, d - 2, Math.min(6.2, peak * 0.31), 5);
+        if (d - start >= (confined ? 16 : 24))
+          outcrop(
+            group,
+            r,
+            side,
+            start,
+            d - 2,
+            Math.min(6.2, peak * 0.31),
+            confined ? 2.8 : 5,
+          );
         start = null;
         peak = 0;
       }

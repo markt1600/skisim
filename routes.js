@@ -33,23 +33,16 @@ export function path(r) {
       .setY(0)
       .normalize();
   r.style = styleFor(r);
-  function halfWidth(d) {
-    const f = clamp(d / 10, 0, r.w.length - 1);
-    const i = Math.floor(f);
-    return mix(r.w[i], r.w[i + 1] ?? r.w[i], f - i);
+  // All consumers use one continuous half-width, including the collision
+  // clearance, ski tracks, rendering, and Auto aim points.
+  function station(data, d, stride, channel) {
+    const f = clamp(d / 10, 0, data.length / stride - 1);
+    const i = Math.floor(f) * stride + channel;
+    return mix(data[i], data[i + stride] ?? data[i], f % 1);
   }
   r.width = (d) =>
-    r.star && d < r.merge
-      ? d < r.walk
-        ? 4
-        : 2.2
-      : clamp(
-          r.style.type === "saddle"
-            ? halfWidth(d)
-            : r.w[Math.min(r.w.length - 1, Math.floor(d / 10))],
-          r.style.floor ?? (r.style.cap ? Math.min(3.8, r.style.cap) : 6),
-          r.style.cap ?? (r.style.exposed ? 27 : r.d > 2 ? 13 : 23),
-        );
+    r.star && d < r.merge ? (d < r.walk ? 4 : 2.2) : station(r.w, d, 1, 0);
+  r.sectionAt = (d, k) => station(r.section, d, 2, k) * 0.01;
   const bins = new Map();
   for (let d = 0; d < len; d += 2) {
     let q = r.at(d),

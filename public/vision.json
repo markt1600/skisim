@@ -240,6 +240,58 @@
   ],
   "trees": 0.095
  },
+ "INRc69EWfsw": {
+  "frames": 3368,
+  "seconds": 112.23,
+  "cues": {
+   "Buildings": 106,
+   "Mountains": 70
+  },
+  "usable": 1108,
+  "woodedFraction": 0.238,
+  "edges": [
+   0.068,
+   0.097
+  ],
+  "trees": 0.078
+ },
+ "kQiIRZi7I8U": {
+  "frames": 5109,
+  "seconds": 170.27,
+  "cues": {
+   "Trees": 26,
+   "Buildings": 106,
+   "Rock": 78,
+   "Mountains": 126,
+   "Sky": 166
+  },
+  "usable": 4414,
+  "woodedFraction": 0.358,
+  "edges": [
+   0.076,
+   0.0
+  ],
+  "trees": 0.059
+ },
+ "BJLT7EHcSzI": {
+  "frames": 29724,
+  "seconds": 495.88,
+  "cues": {
+   "Trees": 434,
+   "Buildings": 494,
+   "Rock": 422,
+   "Mountains": 74,
+   "Fence": 50,
+   "Sky": 2
+  },
+  "usable": 23215,
+  "woodedFraction": 0.225,
+  "edges": [
+   0.052,
+   0.123
+  ],
+  "trees": 0.08
+ },
  "BlnG8r8ABCQ": {
   "frames": 34481,
   "seconds": 575.24,
@@ -509,25 +561,6 @@
    0.229
   ],
   "trees": 0.201
- },
- "BJLT7EHcSzI": {
-  "frames": 29724,
-  "seconds": 495.88,
-  "cues": {
-   "Trees": 434,
-   "Buildings": 494,
-   "Rock": 422,
-   "Mountains": 74,
-   "Fence": 50,
-   "Sky": 2
-  },
-  "usable": 23215,
-  "woodedFraction": 0.225,
-  "edges": [
-   0.052,
-   0.123
-  ],
-  "trees": 0.08
  },
  "qw-sp2Q-wDM": {
   "frames": 3193,
@@ -878,6 +911,24 @@
    0.164
   ],
   "trees": 0.266
+ },
+ "KBamUmc4LS8": {
+  "frames": 23777,
+  "seconds": 475.52,
+  "cues": {
+   "Trees": 266,
+   "Buildings": 14,
+   "Mountains": 282,
+   "Fence": 146,
+   "Sky": 66
+  },
+  "usable": 13297,
+  "woodedFraction": 0.358,
+  "edges": [
+   0.069,
+   0.082
+  ],
+  "trees": 0.087
  },
  "hORvU7R5_jI": {
   "frames": 3729,
@@ -1375,6 +1426,38 @@
   ],
   "trees": 0.117
  },
+ "awppLpqq2Vg": {
+  "frames": 14534,
+  "seconds": 484.92,
+  "cues": {
+   "Trees": 238,
+   "Mountains": 58,
+   "Sky": 158
+  },
+  "usable": 13340,
+  "woodedFraction": 0.33,
+  "edges": [
+   0.085,
+   0.08
+  ],
+  "trees": 0.106
+ },
+ "w6ssTPPnwIw": {
+  "frames": 7438,
+  "seconds": 248.15,
+  "cues": {
+   "Mountains": 234,
+   "Fence": 62,
+   "Sky": 102
+  },
+  "usable": 7260,
+  "woodedFraction": 0.021,
+  "edges": [
+   0.061,
+   0.023
+  ],
+  "trees": 0.045
+ },
  "ypU4cDr_unU": {
   "frames": 5898,
   "seconds": 196.57,
@@ -1693,6 +1776,25 @@
   ],
   "trees": 0.392
  },
+ "ykVsk7vRFZ4": {
+  "frames": 26989,
+  "seconds": 900.5,
+  "cues": {
+   "Trees": 630,
+   "Buildings": 574,
+   "Rock": 458,
+   "Mountains": 90,
+   "Fence": 266,
+   "Sky": 14
+  },
+  "usable": 17069,
+  "woodedFraction": 0.767,
+  "edges": [
+   0.392,
+   0.38
+  ],
+  "trees": 0.328
+ },
  "NyJk7eeRp1c": {
   "frames": 6234,
   "seconds": 207.97,
@@ -1741,25 +1843,6 @@
   ],
   "trees": 0.332
  },
- "ykVsk7vRFZ4": {
-  "frames": 26989,
-  "seconds": 900.5,
-  "cues": {
-   "Trees": 630,
-   "Buildings": 574,
-   "Rock": 458,
-   "Mountains": 90,
-   "Fence": 266,
-   "Sky": 14
-  },
-  "usable": 17069,
-  "woodedFraction": 0.767,
-  "edges": [
-   0.392,
-   0.38
-  ],
-  "trees": 0.328
- },
  "OnflzODe4RY": {
   "frames": 12658,
   "seconds": 506.28,
@@ -1778,6 +1861,22 @@
    0.0
   ],
   "trees": 0.012
+ },
+ "7E1qcqGH6iI": {
+  "frames": 2222,
+  "seconds": 74.03,
+  "cues": {
+   "Trees": 34,
+   "Mountains": 6,
+   "Sky": 18
+  },
+  "usable": 2092,
+  "woodedFraction": 0.422,
+  "edges": [
+   0.122,
+   0.063
+  ],
+  "trees": 0.117
  },
  "d6acDyYq8r0": {
   "frames": 3760,
@@ -1932,6 +2031,23 @@
   ],
   "trees": 0.231
  },
+ "37Fvw6sMsF4": {
+  "frames": 35641,
+  "seconds": 1189.19,
+  "cues": {
+   "Trees": 1090,
+   "Rock": 146,
+   "Mountains": 402,
+   "Sky": 618
+  },
+  "usable": 30387,
+  "woodedFraction": 0.396,
+  "edges": [
+   0.061,
+   0.043
+  ],
+  "trees": 0.093
+ },
  "y_zXosM3alc": {
   "frames": 2151,
   "seconds": 35.87,
@@ -1978,6 +2094,25 @@
    0.13
   ],
   "trees": 0.119
+ },
+ "QZ2hUvyijLw": {
+  "frames": 121277,
+  "seconds": 2023.29,
+  "cues": {
+   "Trees": 1990,
+   "Buildings": 2010,
+   "Rock": 1470,
+   "Mountains": 614,
+   "Fence": 1454,
+   "Sky": 1278
+  },
+  "usable": 56274,
+  "woodedFraction": 0.235,
+  "edges": [
+   0.01,
+   0.005
+  ],
+  "trees": 0.039
  },
  "6qXY91NPum8": {
   "frames": 1276,
@@ -2240,24 +2375,6 @@
   ],
   "trees": 0.012
  },
- "KBamUmc4LS8": {
-  "frames": 23777,
-  "seconds": 475.52,
-  "cues": {
-   "Trees": 266,
-   "Buildings": 14,
-   "Mountains": 282,
-   "Fence": 146,
-   "Sky": 66
-  },
-  "usable": 13297,
-  "woodedFraction": 0.358,
-  "edges": [
-   0.069,
-   0.082
-  ],
-  "trees": 0.087
- },
  "xe_tcUpEK8M": {
   "frames": 7428,
   "seconds": 247.81,
@@ -2291,6 +2408,25 @@
    0.13
   ],
   "trees": 0.113
+ },
+ "6Upv5_zv9SU": {
+  "frames": 123004,
+  "seconds": 2052.1,
+  "cues": {
+   "Trees": 426,
+   "Buildings": 602,
+   "Rock": 1314,
+   "Mountains": 1238,
+   "Fence": 1326,
+   "Sky": 2018
+  },
+  "usable": 69992,
+  "woodedFraction": 0.118,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
  },
  "YAElJDaxLC4": {
   "frames": 916,
@@ -3880,6 +4016,25 @@
   ],
   "trees": 0.0
  },
+ "n591VLzVyWM": {
+  "frames": 40977,
+  "seconds": 1709.04,
+  "cues": {
+   "Trees": 1202,
+   "Buildings": 726,
+   "Rock": 870,
+   "Mountains": 94,
+   "Fence": 1482,
+   "Sky": 1330
+  },
+  "usable": 37968,
+  "woodedFraction": 0.056,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
  "wDVbBvAdBSw": {
   "frames": 52779,
   "seconds": 880.51,
@@ -4681,23 +4836,6 @@
   ],
   "trees": 0.0
  },
- "37Fvw6sMsF4": {
-  "frames": 35641,
-  "seconds": 1189.19,
-  "cues": {
-   "Trees": 1090,
-   "Rock": 146,
-   "Mountains": 402,
-   "Sky": 618
-  },
-  "usable": 30387,
-  "woodedFraction": 0.396,
-  "edges": [
-   0.061,
-   0.043
-  ],
-  "trees": 0.093
- },
  "FQCqJO0k5jI": {
   "frames": 8024,
   "seconds": 267.43,
@@ -4973,6 +5111,24 @@
   ],
   "trees": 0.0
  },
+ "lr2r5T0uiIk": {
+  "frames": 20547,
+  "seconds": 685.55,
+  "cues": {
+   "Buildings": 46,
+   "Rock": 130,
+   "Mountains": 298,
+   "Fence": 410,
+   "Sky": 422
+  },
+  "usable": 13786,
+  "woodedFraction": 0.0,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
  "U2sM2BEShbg": {
   "frames": 5262,
   "seconds": 175.54,
@@ -5001,25 +5157,6 @@
   },
   "usable": 40036,
   "woodedFraction": 0.012,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
- },
- "6Upv5_zv9SU": {
-  "frames": 123004,
-  "seconds": 2052.1,
-  "cues": {
-   "Trees": 426,
-   "Buildings": 602,
-   "Rock": 1314,
-   "Mountains": 1238,
-   "Fence": 1326,
-   "Sky": 2018
-  },
-  "usable": 69992,
-  "woodedFraction": 0.118,
   "edges": [
    0.0,
    0.0
@@ -5171,24 +5308,6 @@
   },
   "usable": 18329,
   "woodedFraction": 0.086,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
- },
- "lr2r5T0uiIk": {
-  "frames": 20547,
-  "seconds": 685.55,
-  "cues": {
-   "Buildings": 46,
-   "Rock": 130,
-   "Mountains": 298,
-   "Fence": 410,
-   "Sky": 422
-  },
-  "usable": 13786,
-  "woodedFraction": 0.0,
   "edges": [
    0.0,
    0.0
@@ -5452,6 +5571,24 @@
    0.043
   ],
   "trees": 0.12
+ },
+ "Gkjtsyr-lHA": {
+  "frames": 71191,
+  "seconds": 1186.5,
+  "cues": {
+   "Trees": 602,
+   "Buildings": 34,
+   "Rock": 78,
+   "Mountains": 2,
+   "Sky": 146
+  },
+  "usable": 48691,
+  "woodedFraction": 0.739,
+  "edges": [
+   0.243,
+   0.484
+  ],
+  "trees": 0.296
  },
  "Z0NS2IQKaW0": {
   "frames": 19773,
@@ -5946,6 +6083,25 @@
   ],
   "trees": 0.129
  },
+ "O8h2G4k52qg": {
+  "frames": 26803,
+  "seconds": 893.4,
+  "cues": {
+   "Trees": 814,
+   "Buildings": 286,
+   "Rock": 346,
+   "Mountains": 590,
+   "Fence": 786,
+   "Sky": 506
+  },
+  "usable": 23188,
+  "woodedFraction": 0.375,
+  "edges": [
+   0.099,
+   0.113
+  ],
+  "trees": 0.104
+ },
  "ocJGP1-C_5U": {
   "frames": 6169,
   "seconds": 102.9,
@@ -6063,6 +6219,42 @@
    0.104
   ],
   "trees": 0.14
+ },
+ "wOiAMg2Fy78": {
+  "frames": 26545,
+  "seconds": 442.84,
+  "cues": {
+   "Trees": 286,
+   "Mountains": 38,
+   "Fence": 442,
+   "Sky": 102
+  },
+  "usable": 25622,
+  "woodedFraction": 0.803,
+  "edges": [
+   0.333,
+   0.349
+  ],
+  "trees": 0.323
+ },
+ "LNc6R08SBgQ": {
+  "frames": 131009,
+  "seconds": 2185.65,
+  "cues": {
+   "Trees": 1118,
+   "Buildings": 2126,
+   "Rock": 662,
+   "Mountains": 1406,
+   "Fence": 1270,
+   "Sky": 2178
+  },
+  "usable": 78712,
+  "woodedFraction": 0.452,
+  "edges": [
+   0.148,
+   0.122
+  ],
+  "trees": 0.13
  },
  "iwFZNx2o-sM": {
   "frames": 14484,
@@ -6195,6 +6387,24 @@
    0.259
   ],
   "trees": 0.255
+ },
+ "FtcQGaGYpmo": {
+  "frames": 6727,
+  "seconds": 112.21,
+  "cues": {
+   "Trees": 46,
+   "Buildings": 10,
+   "Mountains": 62,
+   "Fence": 82,
+   "Sky": 90
+  },
+  "usable": 3977,
+  "woodedFraction": 0.416,
+  "edges": [
+   0.031,
+   0.073
+  ],
+  "trees": 0.076
  },
  "qNo1qYFYIm0": {
   "frames": 22106,
@@ -6362,25 +6572,6 @@
    0.181
   ],
   "trees": 0.114
- },
- "LNc6R08SBgQ": {
-  "frames": 131009,
-  "seconds": 2185.65,
-  "cues": {
-   "Trees": 1118,
-   "Buildings": 2126,
-   "Rock": 662,
-   "Mountains": 1406,
-   "Fence": 1270,
-   "Sky": 2178
-  },
-  "usable": 78712,
-  "woodedFraction": 0.452,
-  "edges": [
-   0.148,
-   0.122
-  ],
-  "trees": 0.13
  },
  "17KFzEtJ40I": {
   "frames": 184611,
@@ -7465,6 +7656,24 @@
   ],
   "trees": 0.258
  },
+ "xhcDGFsZ-YY": {
+  "frames": 129412,
+  "seconds": 2159.01,
+  "cues": {
+   "Trees": 1742,
+   "Buildings": 2146,
+   "Mountains": 1230,
+   "Fence": 838,
+   "Sky": 682
+  },
+  "usable": 58856,
+  "woodedFraction": 0.359,
+  "edges": [
+   0.087,
+   0.036
+  ],
+  "trees": 0.094
+ },
  "FCCqxbAciMs": {
   "frames": 12301,
   "seconds": 410.0,
@@ -7578,6 +7787,23 @@
   },
   "usable": 7388,
   "woodedFraction": 0.006,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
+ "1PpasfzYOPM": {
+  "frames": 24736,
+  "seconds": 825.32,
+  "cues": {
+   "Trees": 782,
+   "Rock": 390,
+   "Mountains": 550,
+   "Sky": 218
+  },
+  "usable": 20774,
+  "woodedFraction": 0.089,
   "edges": [
    0.0,
    0.0
@@ -7762,6 +7988,23 @@
   },
   "usable": 21271,
   "woodedFraction": 0.069,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
+ "I6AcZ1OsXCg": {
+  "frames": 14078,
+  "seconds": 469.7,
+  "cues": {
+   "Buildings": 274,
+   "Rock": 366,
+   "Mountains": 338,
+   "Sky": 458
+  },
+  "usable": 10157,
+  "woodedFraction": 0.0,
   "edges": [
    0.0,
    0.0
@@ -7981,23 +8224,6 @@
    "Sky": 154
   },
   "usable": 9113,
-  "woodedFraction": 0.089,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
- },
- "1PpasfzYOPM": {
-  "frames": 24736,
-  "seconds": 825.32,
-  "cues": {
-   "Trees": 782,
-   "Rock": 390,
-   "Mountains": 550,
-   "Sky": 218
-  },
-  "usable": 20774,
   "woodedFraction": 0.089,
   "edges": [
    0.0,
@@ -8249,23 +8475,6 @@
   ],
   "trees": 0.369
  },
- "I6AcZ1OsXCg": {
-  "frames": 14078,
-  "seconds": 469.7,
-  "cues": {
-   "Buildings": 274,
-   "Rock": 366,
-   "Mountains": 338,
-   "Sky": 458
-  },
-  "usable": 10157,
-  "woodedFraction": 0.0,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
- },
  "E3kjtCUIKA0": {
   "frames": 38740,
   "seconds": 646.3,
@@ -8327,25 +8536,6 @@
   },
   "usable": 4226,
   "woodedFraction": 0.0,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
- },
- "n591VLzVyWM": {
-  "frames": 40977,
-  "seconds": 1709.04,
-  "cues": {
-   "Trees": 1202,
-   "Buildings": 726,
-   "Rock": 870,
-   "Mountains": 94,
-   "Fence": 1482,
-   "Sky": 1330
-  },
-  "usable": 37968,
-  "woodedFraction": 0.056,
   "edges": [
    0.0,
    0.0
@@ -8606,6 +8796,23 @@
   },
   "usable": 19228,
   "woodedFraction": 0.161,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
+ "Q5viecnK_s8": {
+  "frames": 20415,
+  "seconds": 680.47,
+  "cues": {
+   "Trees": 150,
+   "Buildings": 106,
+   "Mountains": 86,
+   "Sky": 182
+  },
+  "usable": 10700,
+  "woodedFraction": 0.038,
   "edges": [
    0.0,
    0.0
@@ -9224,24 +9431,6 @@
   ],
   "trees": 0.0
  },
- "xhcDGFsZ-YY": {
-  "frames": 129412,
-  "seconds": 2159.01,
-  "cues": {
-   "Trees": 1742,
-   "Buildings": 2146,
-   "Mountains": 1230,
-   "Fence": 838,
-   "Sky": 682
-  },
-  "usable": 58856,
-  "woodedFraction": 0.359,
-  "edges": [
-   0.087,
-   0.036
-  ],
-  "trees": 0.094
- },
  "wGVIZjwsNIU": {
   "frames": 4835,
   "seconds": 161.29,
@@ -9431,6 +9620,39 @@
   ],
   "trees": 0.0
  },
+ "UE7pCi2Ifpc": {
+  "frames": 7605,
+  "seconds": 304.16,
+  "cues": {
+   "Rock": 6,
+   "Mountains": 194,
+   "Sky": 166
+  },
+  "usable": 6264,
+  "woodedFraction": 0.001,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
+ "sQKF1RFzwIQ": {
+  "frames": 15495,
+  "seconds": 516.98,
+  "cues": {
+   "Trees": 498,
+   "Rock": 338,
+   "Mountains": 66,
+   "Sky": 470
+  },
+  "usable": 10297,
+  "woodedFraction": 0.07,
+  "edges": [
+   0.0,
+   0.0
+  ],
+  "trees": 0.0
+ },
  "ZLUhYKy3v9Q": {
   "frames": 4381,
   "seconds": 146.0,
@@ -9526,24 +9748,6 @@
   ],
   "trees": 0.0
  },
- "Gkjtsyr-lHA": {
-  "frames": 71191,
-  "seconds": 1186.5,
-  "cues": {
-   "Trees": 602,
-   "Buildings": 34,
-   "Rock": 78,
-   "Mountains": 2,
-   "Sky": 146
-  },
-  "usable": 48691,
-  "woodedFraction": 0.739,
-  "edges": [
-   0.243,
-   0.484
-  ],
-  "trees": 0.296
- },
  "uA2Ek2JHIEQ": {
   "frames": 38080,
   "seconds": 635.28,
@@ -9625,23 +9829,6 @@
    0.12
   ],
   "trees": 0.057
- },
- "Q5viecnK_s8": {
-  "frames": 20415,
-  "seconds": 680.47,
-  "cues": {
-   "Trees": 150,
-   "Buildings": 106,
-   "Mountains": 86,
-   "Sky": 182
-  },
-  "usable": 10700,
-  "woodedFraction": 0.038,
-  "edges": [
-   0.0,
-   0.0
-  ],
-  "trees": 0.0
  },
  "3_2EyvmERPI": {
   "frames": 552,

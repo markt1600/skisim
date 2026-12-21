@@ -1,6 +1,6 @@
 # SkiSim · Whistler Blackcomb
 
-[Full-frame analysis](VISION.md) covers 606 recordings and 9,939,701 frames. Open **Ride settings → Run footage** for feature timestamps and the earlier preview checks. All source media stays local.
+[Full-frame analysis](VISION.md) covers 617 recordings and 10,176,824 frames. Open **Ride settings → Run footage** for feature timestamps and the earlier preview checks. All source media stays local.
 
 A browser-based WebGL 2 simulator for two mountains in British Columbia. The app starts in Auto on Peak to Creek Lower. Open the trail name to select another run, the Mountain Star approach or a lift. Select the speaker to start audio. Click the circular map for seasonal satellite views.
 
@@ -11,6 +11,10 @@ Try **Ride settings → Snow surface → Hard ice**, then repeat the same descen
 Press **C** to watch pole plants, weight shifts and spray. **Mountain cycle** blends clear sky, warm light, cloud and flurries over three simulated minutes. Wind varies with elevation and weather. Lift wheel sounds follow modelled tower positions, including in reverse.
 
 Seven estimated lines now follow paths constrained by mapped bowl boundaries, with costs for uphill travel, steep pitches, boundary proximity and dark satellite pixels. They cover Brownlie Basin, Secret Bowl, Showcase Bowl, Jersey Cream Bowl, Sapphire Bowl, Harmony Horseshoes and North Flute Bowl. These paths are simulation choices within skiable areas. The 5 m routing grid does not increase the resolution of the 10 m source imagery. Cliff fractures, window interiors and lodge signs are illustrative.
+
+## Compare the terrain
+
+Open **Ride settings → Run footage** for estimated widths, pitch and links to the sampled terrain views. The [individual review](CORRIDORS.md) lists all 297 routes, including routes with no matching footage. [Geography notes](GEOGRAPHY.md) explain how the model uses trail elevations, satellite imagery, mapped boundaries and footage.
 
 ## Play
 
@@ -49,7 +53,7 @@ The [resort trail status list](https://www.whistlerblackcomb.com/the-mountain/mo
 
 The [visual sampling log](SAMPLES.md) lists six timeline preview frames for each of 597 recordings and seven additional playback checks. The remaining eight of the original 612 had already been checked in playback. Six mismatches were removed from the in-app list. **Ride settings → Run footage** shows the sample times, observation and source for each retained link.
 
-All 297 routes now have terrain settings. The [route table](TERRAIN.md) lists surface classes and line quality. The [geography notes](GEOGRAPHY.md) describe the 40-metre route profiles, 689 fitted roofs, 39 townhome sections and limits on alpine cliff geometry.
+All 297 routes now have terrain settings. The [route table](TERRAIN.md) lists surface classes and line quality. The [geography notes](GEOGRAPHY.md) describe the 10-metre corridor samples, 40-metre pace profiles, 689 fitted roofs, 39 townhome sections and limits on alpine cliff geometry.
 
 See [field notes](REFERENCES.md) for timestamped video observations and the reference index. Open **Ride settings → Run footage** to compare a run with candidate videos online. All simulation assets work offline.
 

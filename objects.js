@@ -129,8 +129,28 @@ export function forest(x, z, r) {
         rnd = hash(i + 7, j),
         d = gap(a, b);
       const edge =
-        r.style?.trees && dist < 150 && d < 25 ? r.surface(a, b) : null;
-      const glade = edge && edge[2] > 0 && Math.abs(edge[0]) < 18;
+        (r.style?.trees ||
+          r.shape === "trees" ||
+          r.shape === "glade" ||
+          r.shape === "narrow" ||
+          r.shape === "bench") &&
+        dist < 150 &&
+        d < 25
+          ? r.surface(a, b)
+          : null;
+      const atEdge =
+        edge &&
+        edge[2] > 0 &&
+        Math.abs(edge[0]) < 18 &&
+        Math.abs(edge[1] - clamp(edge[1], 0, r.len)) < 2;
+      const glade =
+        atEdge &&
+        (r.style?.trees || r.shape === "trees" || r.shape === "glade");
+      const woodedBank =
+        atEdge &&
+        !glade &&
+        Math.abs(edge[0]) > edge[2] + 1.5 &&
+        density(a, b) > 0.38;
       let probability = glade ? (r.style.sparse ? 0.49 : 0.83) : density(a, b);
       if (cover !== undefined && probability > 0 && h < 1980 && d < 42) {
         const lateral = edge || r.surface(a, b);
@@ -146,7 +166,7 @@ export function forest(x, z, r) {
       if (
         h > 1980 ||
         rnd > Math.min(1, probability) * clamp((1980 - h) / 210) ||
-        (!glade && d < 6 + hash(j + 42, i) * 5) ||
+        (!glade && !woodedBank && d < 6 + hash(j + 42, i) * 5) ||
         insideBuilding(a, b)
       )
         continue;
