@@ -1,6 +1,6 @@
 import { course, trunks, world } from "./collisions.js";
 import { features, disposeFeature } from "./features";
-import { nearFir, resetFirs } from "./fir";
+import { nearFir, resetFirs, deciduous } from "./fir";
 import { homes as plots, insideBuilding } from "./village";
 import * as T from "three";
 import {
@@ -67,13 +67,16 @@ export function place(m, x, y, z, a = 0, s = 1) {
 const atlas = await new T.TextureLoader().loadAsync("/conifers.png");
 atlas.colorSpace = T.SRGBColorSpace;
 atlas.anisotropy = 4;
-let forests = Array.from({ length: 3 }, (_, i) => {
-  let g = new T.PlaneGeometry(0.339, 1).translate(0, 0.5, 0);
+let forests = Array.from({ length: 6 }, (_, i) => {
+  let g = new T.PlaneGeometry(
+    [0.339, 0.31, 0.37, 0.25, 0.395, 0.33][i],
+    1,
+  ).translate(0, 0.5, 0);
   const [left, right] = [
     [0, 0.316],
     [0.318, 0.663],
     [0.664, 1],
-  ][i];
+  ][i % 3];
   const uv = g.attributes.uv;
   for (let k = 0; k < uv.count; k++)
     uv.setX(k, left + (right - left) * uv.getX(k));
@@ -81,7 +84,7 @@ let forests = Array.from({ length: 3 }, (_, i) => {
     mergeGeometries([g, g.clone().rotateY(Math.PI / 2)]),
     new T.MeshBasicMaterial({
       map: atlas,
-      color: 0xc5daf1,
+      color: [0xc5daf1, 0xb7cce0, 0xd9e6ee, 0x9fb9b6, 0xf5f9ff, 0xb3c8c9][i],
       alphaTest: 0.31,
       side: T.DoubleSide,
     }),
@@ -212,9 +215,21 @@ export function forest(x, z, r) {
       if (glade) size *= 0.57 + 0.32 * hash(i - 8, j);
       const height = canopyAt(a, b);
       if (height > 6) size = clamp(height, 7, 33);
-      const variant = Math.floor(hash(i, j + 3) * 3);
-      if (!nearFir(a, h, b, size, hash(i - 3, j) * 3, variant, dist, place))
-        place(forests[variant], a, h - 1.6, b, hash(i - 3, j) * 3, size);
+      const stand = hash(Math.floor(i / 7), Math.floor(j / 7));
+      const variation = hash(i, j + 3);
+      const variant =
+        h > 1680 && variation < 0.41
+          ? 4
+          : stand < 0.26 && variation < 0.54
+            ? 3
+            : Math.floor(variation * 6);
+      const yaw = hash(i - 3, j) * 3;
+      const bare = h < 1420 && d > 8 && hash(i + 47, j) < 0.036 + 0.103 * stand;
+      if (bare) size = Math.min(size, 6 + 9 * variation);
+      const drawn = bare
+        ? deciduous(a, h, b, size, yaw, variant, dist, place)
+        : nearFir(a, h, b, size, yaw, variant, dist, place);
+      if (!drawn) place(forests[variant], a, h - 1.6, b, yaw, size);
       if (dist < 200) {
         trees.push([a, b, size]);
         trunks.add("Tree", [{ x: a, z: b }], clamp(size * 0.017, 0.16, 0.49));
@@ -400,7 +415,41 @@ function townhouse(variant) {
   part(0x655e52, 1.74, 7.49, -1.51, 0.82, 2.41, 0.84);
   part(0x373738, 1.74, 8.71, -1.51, 1.02, 0.16, 1.02);
   part(snow, 1.74, 8.84, -1.51, 1.06, 0.12, 1.06);
-  return batch(g, 120);
+  const houses = batch(g, 120);
+  // Grain and pane illumination vary by the actual section transform,
+  // even where neighboring townhouses share the same gable geometry.
+  houses.material.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "varying vec3 sidingPoint;varying float unitSeed;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      sidingPoint=position;
+      unitSeed=fract(sin(dot(instanceMatrix[3].xz,vec2(.73,.61)))*367.1);
+    `,
+      );
+    s.fragmentShader =
+      "varying vec3 sidingPoint;varying float unitSeed;\n" +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+      #include <color_fragment>
+      vec3 base=diffuseColor.rgb;
+      float u=sidingPoint.x+sidingPoint.z+unitSeed*31.;
+      float grain=sin(131.*u+sin(4.*sidingPoint.y+u*3.)*1.9);
+      float plank=fract(sin(floor(u*5.8)*18.3)*288.);
+      float nearWall=1.-smoothstep(8.,36.,length(vViewPosition));
+      if(base.b>base.r*1.55){
+        float room=fract(sin(unitSeed*49.+floor(sidingPoint.y/3.)*2.1+floor(sidingPoint.x*.5))*135.);
+        diffuseColor.rgb=mix(base,vec3(.69,.34,.12),.79*step(.74,room));
+      }else if(base.r<.66){
+        diffuseColor.rgb*=.91+.18*unitSeed+nearWall*(.052*grain+.1*(plank-.5));
+      }
+    `,
+      );
+  };
+  return houses;
 }
 let accessRoute;
 const gardens = [];

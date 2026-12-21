@@ -1,3 +1,4 @@
+import { faces, trunk, legs } from "./scans";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { V, scene, clamp, mobile, canvas } from "./mountain";
@@ -90,29 +91,7 @@ function part() {
 }
 function jacket(pack) {
   const g = part();
-  g.shell(
-    [
-      [-0.09, 0.03, 0.04],
-      [-0.08, 0.204, 0.153, 0, 0.55],
-      [-0.046, 0.211, 0.15, 0, 0.84],
-      [0.006, 0.202, 0.144],
-      [0.049, 0.211, 0.157, 0.006, 0.77],
-      [0.08, 0.205, 0.149, 0, 0.94],
-      [0.115, 0.192, 0.136, 0, 0.79],
-      [0.15, 0.201, 0.14],
-      [0.24, 0.205, 0.152, -0.01],
-      [0.3, 0.214, 0.16, -0.012, 0.96],
-      [0.39, 0.232, 0.156, -0.009],
-      [0.451, 0.235, 0.143, 0, 0.87],
-      [0.507, 0.187, 0.131],
-      [0.538, 0.123, 0.108],
-      [0.56, 0.056, 0.07],
-    ],
-    (j, t) =>
-      j === 1 || j === 11 || (j > 11 && Math.abs(Math.sin(t)) > 0.7)
-        ? 0x6c7e90
-        : 0xffffff,
-  );
+  g.oval(ink, 0, -0.066, 0, 0.191, 0.045, 0.134);
   g.oval(0xa3b2c5, 0, 0.461, 0.111, 0.192, 0.108, 0.115);
   g.oval(0x333b49, 0, 0.545, 0.01, 0.148, 0.071, 0.135);
   g.box(ink, 0, 0.222, -0.165, 0.011, 0.559, 0.011);
@@ -143,7 +122,7 @@ function jacket(pack) {
         -s * 0.17,
       );
   }
-  return g.finish();
+  return mergeGeometries([trunk.toNonIndexed(), g.finish()]);
 }
 function backpack() {
   const g = part();
@@ -171,8 +150,8 @@ function backpack() {
 function head(light) {
   const g = part(),
     c = light ? white : 0x252e37;
-  g.oval(black, 0, 0.008, 0, 0.098, 0.138, 0.104);
-  g.oval(0x262e39, 0, -0.032, -0.051, 0.094, 0.071, 0.078);
+  g.oval(black, 0, -0.085, 0.021, 0.071, 0.074, 0.071);
+  g.oval(ink, 0, -0.119, 0.006, 0.104, 0.041, 0.112);
   g.oval(c, 0, 0.086, 0.002, 0.128, 0.116, 0.149);
   g.oval(c, 0, 0.098, -0.091, 0.128, 0.024, 0.099);
   g.oval(black, 0, 0.048, -0.087, 0.133, 0.071, 0.079);
@@ -193,7 +172,7 @@ function head(light) {
   }
   g.box(ink, 0, 0.062, 0.14, 0.105, 0.035, 0.009);
   g.box(trim, 0, 0.066, 0.149, 0.022, 0.047, 0.009);
-  return g.finish();
+  return mergeGeometries([g.finish(), faces[+light].toNonIndexed()]);
 }
 const lens = new T.SphereGeometry(1, 28, 16)
   .scale(0.123, 0.052, 0.058)
@@ -215,11 +194,9 @@ glass.onBeforeCompile = (s) => {
  #include <opaque_fragment>`,
   );
 };
-function section(r, coat = false, boot = false) {
+function section(r) {
   const g = part();
-  const radii = boot
-    ? [0.74, 0.9, 0.94, 1.16, 1, 0.98, 1.05, 1, 1, 0.65]
-    : [0.68, 0.94, 1, 0.95, 0.98, 1, 0.97, 1.03, 0.95, 0.63];
+  const radii = [0.68, 0.94, 1, 0.95, 0.98, 1, 0.97, 1.03, 0.95, 0.63];
   g.shell(
     radii.map((v, j) => [
       j / 9,
@@ -228,8 +205,7 @@ function section(r, coat = false, boot = false) {
       0,
       j === 3 || j === 6 ? 0.72 : 1,
     ]),
-    (j) =>
-      coat ? (j < 2 ? 0x657585 : 0xffffff) : j === 1 ? 0x273441 : 0x202b39,
+    (j) => (j < 2 ? 0x657585 : 0xffffff),
     0.043,
   );
   return g.finish();
@@ -331,10 +307,8 @@ const jackets = [jacket(false), jacket(true)],
   bag = backpack(),
   mitten = glove(),
   poleGeo = pole(),
-  thigh = section(0.112),
-  shin = section(0.091, false, true),
-  sleeve = section(0.083, true),
-  cuff = section(0.071, true),
+  sleeve = section(0.083),
+  cuff = section(0.071),
   skis = [equipment(false, -1), equipment(false, 1)],
   deck = equipment(true, 1);
 function mesh(parent, g, mat = gear) {
@@ -360,8 +334,8 @@ function make() {
   const sides = [-1, 1].map((s, i) => ({
     s,
     ski: mesh(root, skis[i]),
-    leg: mesh(root, shin, fabric),
-    pant: mesh(root, thigh, fabric),
+    leg: mesh(root, legs[i].shin, fabric),
+    pant: mesh(root, legs[i].thigh, fabric),
     upper: mesh(root, sleeve, coat),
     lower: mesh(root, cuff, coat),
     hand: mesh(root, mitten),
@@ -408,6 +382,7 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
       0.12 * fall,
     0.055 + 0.077 * tuck,
   );
+  body.scale.set(0.91 + 0.045 * (style % 5), 1, 0.96 + 0.04 * (style % 3));
   body.position.copy(hip);
   body.rotation.set(
     -0.19 - 0.25 * tuck - 0.16 * fall - pitch * 0.43,
@@ -415,7 +390,7 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
     -lean * (snowboard ? 0.69 : 0.44),
     "YXZ",
   );
-  head.position.set(0, 0.614, -0.067);
+  head.position.set(0, 0.648, -0.082);
   head.rotation.set(
     -body.rotation.x * 0.75,
     -twist * 0.78 - swing * 0.18,
@@ -451,7 +426,7 @@ export function closeRider(p, feet, yaw, pitch, lean, size, fall) {
     span(
       pant,
       knee,
-      hip.clone().add(V(s * 0.113, 0.016, 0).applyQuaternion(body.quaternion)),
+      hip.clone().add(V(s * 0.095, -0.018, 0).applyQuaternion(body.quaternion)),
       0.12,
     );
     const joint = (x, y, z) =>

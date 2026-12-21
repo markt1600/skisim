@@ -59,22 +59,33 @@ const patches = await Promise.all(
     ["star", -50, -3260],
     ["creek", -3260, -770],
     ["village", -848, -3490],
+    ["west", -3450, -1100],
   ].map(async ([key, x, z]) => {
     const tex = await loader.loadAsync("/" + key + "-lidar.png"),
       p = pixels(tex),
       n = tex.image.width;
-    const heights = new Float32Array(n * n),
-      canopy = new Float32Array(n * n);
+    const heights = new Int16Array(n * n),
+      canopy = new Uint8Array(n * n);
     for (let i = 0; i < n * n; i++) {
-      heights[i] = (p[i * 4] * 256 + p[i * 4 + 1] - 32768) / 100;
-      canopy[i] = p[i * 4 + 2] / 5;
+      heights[i] = p[i * 4] * 256 + p[i * 4 + 1] - 32768;
+      canopy[i] = p[i * 4 + 2];
     }
     tex.dispose();
-    return { x, z, n, heights, canopy };
+    return { x, z, n, heights, canopy, scale: key === "west" ? 0.1 : 0.01 };
   }),
 );
 function lidar(x, z, layer) {
-  if (x < -1550) return readPatch(patches[1], x, z, layer);
+  if (x < -1550) {
+    const edge = Math.max(Math.abs(x + 3260), Math.abs(z + 770));
+    if (edge < 432) return readPatch(patches[1], x, z, layer);
+    const west = readPatch(patches[3], x, z, layer);
+    if (edge >= 516) return west;
+    return mix(
+      readPatch(patches[1], x, z, layer),
+      west,
+      clamp((edge - 432) / 84),
+    );
+  }
   if (x > -228) return readPatch(patches[0], x, z, layer);
   const village = readPatch(patches[2], x, z, layer);
   if (x < -600) return village;
@@ -87,10 +98,12 @@ function readPatch(t, x, z, layer) {
   if (u < 0 || u >= t.n - 1 || v < 0 || v >= t.n - 1) return 0;
   let i = Math.floor(v) * t.n + Math.floor(u),
     a = t[layer];
-  return mix(
-    mix(a[i], a[i + 1], u % 1),
-    mix(a[i + t.n], a[i + t.n + 1], u % 1),
-    v % 1,
+  return (
+    mix(
+      mix(a[i], a[i + 1], u % 1),
+      mix(a[i + t.n], a[i + t.n + 1], u % 1),
+      v % 1,
+    ) * (layer === "canopy" ? 0.2 : t.scale)
   );
 }
 export const canopyAt = (x, z) => lidar(x, z, "canopy");
@@ -632,13 +645,16 @@ const land = material(`
 `);
 const axis = [0];
 for (let [step, count] of [
-  [0.5, 48],
-  [2, 20],
-  [5, 26],
+  // Keep a dense, grid-aligned landing surface around the camera and
+  // progressively relax the spacing across the valley.
+  [mobile ? 1 / 3 : 0.25, mobile ? 45 : 60],
+  [0.5, 26],
+  [1, 36],
+  [2.5, 52],
   [10, 30],
   [30, 40],
   [85, 56],
-  [200, 120],
+  [240, 100],
 ])
   for (let i = 0; i < count; i++) axis.push(axis.at(-1) + step);
 axis.unshift(
@@ -665,6 +681,7 @@ export function surfaceFor(r, snow = "natural") {
   uniforms.textureRelief.value = r.style?.rough ?? (r.d > 2 ? 0.34 : 0.1);
 }
 const terrain = new T.Mesh(geo, land);
+terrain.name = "Mountain surface";
 terrain.frustumCulled = false;
 scene.add(terrain);
 let last = V(1e5, 0, 0);
@@ -782,7 +799,7 @@ export function snowRelief(a, b, coord = route?.surface?.(a, b)) {
   return drift * (0.13 + rough * 1.15) + berm;
 }
 function updateGround(x, z) {
-  if (Math.hypot(last.x - x, last.z - z) < 13) return;
+  if (Math.max(Math.abs(last.x - x), Math.abs(last.z - z)) < 10) return;
   x = Math.round(x / 10) * 10;
   z = Math.round(z / 10) * 10;
   last.set(x, 0, z);

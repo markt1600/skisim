@@ -1,3 +1,5 @@
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { facadeAtlas } from "./facades";
 import { world } from "./collisions.js";
 import * as T from "three";
 import { scene, canvas, H, roofs } from "./mountain";
@@ -182,36 +184,8 @@ function lodgeDetails(p, alt, y, stories, config) {
   scene.add(lod);
 }
 
-const facades = [];
-for (let style = 0; style < 4; style++) {
-  const wall = canvas(256);
-  wall.fillStyle = ["#a49a8b", "#786557", "#705445", "#94938b"][style];
-  wall.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 256; i += 8) {
-    wall.fillStyle = "#16181933";
-    wall.fillRect(i, 0, 1, 256);
-  }
-  wall.fillStyle = "#60483c";
-  wall.fillRect(18, 36, 220, 175);
-  const reflections = wall.createLinearGradient(0, 42, 0, 202);
-  reflections.addColorStop(0, "#7293a7");
-  reflections.addColorStop(0.52, "#405868");
-  reflections.addColorStop(0.56, "#364852");
-  reflections.addColorStop(1, "#1b2a35");
-  wall.fillStyle = reflections;
-  wall.fillRect(26, 42, 204, 160);
-  wall.fillStyle = "#bfcbd0";
-  wall.fillRect(122, 38, 9, 170);
-  wall.fillRect(20, 96, 210, 7);
-  wall.fillStyle = "#443b35";
-  wall.fillRect(0, 231, 256, 25);
-  wall.fillStyle = "white";
-  wall.fillRect(0, 224, 256, 7);
-  const tex = new T.CanvasTexture(wall.canvas);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.colorSpace = T.SRGBColorSpace;
-  facades.push({ tex, positions: [], uv: [] });
-}
+const walls = facadeAtlas(buildings.length);
+const { positions, uv } = walls;
 const stone = canvas(512);
 stone.fillStyle = "#585858";
 stone.fillRect(0, 0, 512, 512);
@@ -252,16 +226,6 @@ for (let [id, [level, type, p, name = ""]] of buildings.entries()) {
     continue;
   }
   const lodge = name === "Roundhouse Lodge" || name === "Rendezvous";
-  const { positions, uv } =
-    facades[
-      lodgings[name]
-        ? lodgings[name][0]
-        : name === "Coast Blackcomb Suites"
-          ? 3
-          : lodge
-            ? 2
-            : Math.abs(Math.round(x + z)) % 4
-    ];
   if (homes.some((b) => Math.hypot(b[6] - x, b[7] - z) < 1)) continue;
   let alt = H(x, z),
     stories = Math.min(
@@ -276,6 +240,7 @@ for (let [id, [level, type, p, name = ""]] of buildings.entries()) {
             (/hotel|apartment/.test(type) ? 5 : alt > 1200 ? 1 : 2),
     ),
     y = alt + 3.3 * stories;
+  walls.paint(id, name, type, alt);
   const data = measured[id];
   if (data) {
     y = alt + data[0];
@@ -284,6 +249,7 @@ for (let [id, [level, type, p, name = ""]] of buildings.entries()) {
   }
   if (lodgings[name]) lodgeDetails(p, alt, y, stories, lodgings[name]);
   roofs.push([x, z, y, p]);
+  let bay = 0;
   for (let i = 0; i < p.length; i++) {
     let [a, b] = p[i],
       [c, d] = p[(i + 1) % p.length],
@@ -308,7 +274,12 @@ for (let [id, [level, type, p, name = ""]] of buildings.entries()) {
       y,
       b,
     );
-    uv.push(0, 0, n, 0, n, stories, 0, 0, n, stories, 0, stories);
+    walls.ids.push(id, id, id, id, id, id);
+    // Keep the room numbers continuous around corners. Resetting to zero
+    // on every segment makes all projecting bays light up together.
+    const end = bay + n;
+    uv.push(bay, 0, end, 0, end, stories, bay, 0, end, stories, bay, stories);
+    bay = end;
     baseWall.push(
       a,
       alt - 8,
@@ -342,33 +313,38 @@ function mesh(data, mat, coords) {
   let g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(data, 3));
   if (coords) g.setAttribute("uv", new T.Float32BufferAttribute(coords, 2));
-  g.computeVertexNormals();
+  if (data === tops) g = toCreasedNormals(g, Math.PI * 0.32);
+  else g.computeVertexNormals();
   const material = new T.MeshLambertMaterial({ ...mat, side: T.DoubleSide });
-  if (coords && mat.map !== masonry && data !== fascia)
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <map_fragment>",
-        `
-    #include <map_fragment>
-    vec2 pane=fract(vMapUv);
-    diffuseColor.rgb*=.68+.32*smoothstep(0.,.29,1.-pane.y);
-    if(pane.x>.106&&pane.x<.89&&pane.y>.21&&pane.y<.83&&diffuseColor.b>diffuseColor.r){
-     vec3 eye=normalize(vViewPosition);
-     vec3 reflected=inverseTransformDirection(reflect(-eye,normalize(vNormal)),viewMatrix);
-     float hills=.12+.052*sin(18.*reflected.x)+.027*sin(43.*reflected.z);
-     vec3 sky=mix(vec3(.022,.049,.068),vec3(.37,.52,.68),smoothstep(hills-.018,hills+.024,reflected.y));
-     vec2 room=floor(vMapUv);
-     float shade=fract(sin(dot(room,vec2(17.1,53.21)))*4812.);
-     float blind=smoothstep(.34,.37,abs(pane.x-.5+eye.x*.08));
-     vec3 inside=mix(vec3(.022,.038,.056),vec3(.52,.31,.14),step(.83,shade));
-     diffuseColor.rgb=mix(inside,vec3(.21,.18,.14),blind);
-     diffuseColor.rgb=mix(diffuseColor.rgb,sky,.42+.35*pow(1.-abs(dot(eye,normalize(vNormal))),3.));
-    }`,
-      );
+  if (data === tops)
+    material.onBeforeCompile = (s) => {
+      s.vertexShader =
+        "varying vec3 roofP;\n" +
+        s.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nroofP=position;",
+        );
+      s.fragmentShader =
+        "varying vec3 roofP;\n" +
+        s.fragmentShader.replace(
+          "#include <color_fragment>",
+          `
+      #include <color_fragment>
+      float undulation=sin(roofP.x*1.37+sin(roofP.z*2.4))*cos(roofP.z*.51+roofP.y*.39);
+      float granular=sin(roofP.x*21.+roofP.z*3.)*sin(roofP.z*14.);
+      diffuseColor.rgb*=.925+.052*undulation+.03*granular*(1.-smoothstep(9.,48.,length(vViewPosition)));
+    `,
+        );
     };
-  scene.add(new T.Mesh(g, material));
+  if (mat.map === walls.tex) {
+    g.setAttribute("facade", new T.Float32BufferAttribute(walls.ids, 1));
+    material.onBeforeCompile = walls.apply;
+  }
+  const batch = new T.Mesh(g, material);
+  if (mat.map === walls.tex) batch.name = "Mapped facades";
+  scene.add(batch);
 }
-for (let { positions, uv, tex } of facades) mesh(positions, { map: tex }, uv);
+mesh(positions, { map: walls.tex }, uv);
 mesh(tops, { color: 0xe0edff });
 const siding = canvas(256);
 for (let i = 0; i < 16; i++) {

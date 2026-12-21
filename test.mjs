@@ -97,6 +97,32 @@ try {
   await tourTest(browser, server.resolvedUrls.local[0]);
   await impactTest(browser, server.resolvedUrls.local[0]);
   let p = await page();
+  const detail = await p.evaluate(async () => {
+    const { scene } = await import("/mountain.js");
+    const { faces, legs, trunk } = await import("/scans.js");
+    const walls = scene.getObjectByName("Mapped facades").geometry.attributes;
+    const points =
+      scene.getObjectByName("Mountain surface").geometry.attributes.position;
+    const mid = (points.count - 1) / 2;
+    return {
+      spacing: points.getX(mid + 1) - points.getX(mid),
+      buildings: new Set(walls.facade.array).size,
+      matching: walls.position.count === walls.facade.count,
+      scans: [...faces, trunk, ...legs.flatMap((l) => [l.shin, l.thigh])].every(
+        (g) =>
+          g.attributes.position.count > 500 &&
+          g.attributes.position.array.every(Number.isFinite) &&
+          g.index.array.every((i) => i < g.attributes.position.count),
+      ),
+    };
+  });
+  assert(
+    detail.scans &&
+      detail.matching &&
+      detail.buildings >= 864 &&
+      detail.spacing === 0.25,
+  );
+  console.log("Rendered detail", detail);
   const motionReport = await p.evaluate(async () => {
     let { advance, createMotion, glide } = await import("/dynamics.js"),
       { V, surfaceFor, H } = await import("/mountain.js"),
